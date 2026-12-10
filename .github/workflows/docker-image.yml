@@ -1,0 +1,71 @@
+# Build the clipboard-transferer image and publish it to GitHub Container
+# Registry, so the NAS pulls a prebuilt image instead of building from source.
+# Runs on every push to main, on pull requests (build only, no push),
+# and manually via workflow_dispatch.
+# Image: ghcr.io/<owner>/clipboard-transferer:latest (+ short-SHA tag).
+# No secrets needed: publishing uses the built-in GITHUB_TOKEN.
+# The repo is public, so the published image is public too and the NAS
+# pulls it without logging in (see DEPLOY.md).
+name: Build and publish Docker image
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # Runs on pushes to main (and manual dispatch): builds AND publishes.
+  # Skipped on pull requests — PR code must never be published.
+  build-and-push:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # Runs on pull requests only: builds the image to catch a broken
+  # Dockerfile before merging, but pushes nothing. No GHCR login here,
+  # so PRs from forks work too.
+  build-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: ghcr.io/${{ github.repository }}:pr-check
