@@ -28,9 +28,11 @@ backend/alembic.ini   Alembic CLI config (server migrates on startup itself)
 backend/tests/        pytest suite (TestClient, file-DB migration probes,
                       backup/restore, real-server concurrency tests)
 Dockerfile            python:3.12-slim, non-root (uid 10001), uvicorn on :8000
-docker-compose.yml    service `clipboard`, 127.0.0.1:8091 only, ./data:/data;
-                      pulls `ghcr.io/chashu459/clipboard-transferer:latest`
-.github/workflows/    `docker-publish.yml` builds + publishes that image to
+compose.yaml          service `clipboard`, 127.0.0.1:8091 only, named volume
+                      `clipboard-data`; pulls
+                      `ghcr.io/chashu459/clipboard-transferer:latest`
+compose.build.yaml    local-build override (adds `build: .`)
+.github/workflows/    `docker-image.yml` builds + publishes that image to
                       GHCR on every push to main (see DEPLOY.md)
 .env.example          placeholder config — copy to .env on the NAS only
 DEPLOY.md             deployment guide + verification checklist
@@ -117,8 +119,8 @@ container restart.
 | `ENABLE_API_DOCS` | `false` | `true` enables `/docs`, `/redoc`, `/openapi.json` (local dev only). |
 
 SQLite runs in WAL mode with `busy_timeout` 10,000 ms. The database
-file lives in a Docker volume (`./data:/data`) and is never shared
-over SMB. On shutdown the server checkpoints the WAL
+file lives in a named Docker volume (`clipboard-data`) and is never
+shared over SMB. On shutdown the server checkpoints the WAL
 (`PRAGMA wal_checkpoint(TRUNCATE)`) and disposes the engine.
 
 ## Database migrations

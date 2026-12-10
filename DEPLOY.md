@@ -15,6 +15,19 @@ Prerequisites on the NAS: Docker + Docker Compose (OMV Compose plugin
 or SSH both work), and Tailscale already installed and up on the OMV
 box (`tailscale status` shows the NAS as connected).
 
+## What deployment needs: two files, nothing else
+
+- **`compose.yaml`** — pulls the prebuilt image from GHCR. No
+  `Dockerfile`, no `backend/` folder, no build step on the NAS.
+- **`.env`** — just your API token (plus optional limits).
+
+The clipboard database lives in a named Docker volume
+(`clipboard-data`, created automatically on first start and
+initialised from the image's `/data`, which is owned by uid 10001).
+There is no host directory to create, no `chown`, and no other
+setup. The only other step is a one-time Tailscale Serve command
+(step 5) so the service is reachable over the tailnet.
+
 ---
 
 ## [Dev machine] Commands run locally (already done for M1)
@@ -25,11 +38,11 @@ before it is copied to the NAS:
 ```bash
 cd clipboard-transferer/backend
 python -m pytest -q          # 53 tests green (see README for setup)
-python -c "import yaml; yaml.safe_load(open('../docker-compose.yml'))"  # compose syntax
+python -c "import yaml; yaml.safe_load(open('../compose.yaml'))"  # compose syntax
 ```
 
 Note: the Docker image is built by GitHub Actions
-(`.github/workflows/docker-publish.yml`) on every push to `main` and
+(`.github/workflows/docker-image.yml`) on every push to `main` and
 published to `ghcr.io/chashu459/clipboard-transferer:latest` — the NAS
 pulls that prebuilt image, so no local build is needed anywhere.
 The image build is **not** tested locally; the first successful
@@ -38,59 +51,40 @@ repo's Actions tab before deploying a new version.
 
 ## [NAS] Commands Chashu runs manually on the OMV NAS
 
-### 1. Copy the project to the NAS
+### 1. Save the two files
 
-Copy the project folder somewhere sensible, e.g.
-`/srv/dev-disk-by-label-data/docker/clipboard-transferer`
-(via SMB, NFS, or `scp`). Do **not** copy a `.env` file from anywhere
-else — create it fresh in step 3. With the prebuilt image, only
-`docker-compose.yml` and `.env.example` are strictly required on the
-NAS; copy the whole folder anyway so `Dockerfile` and `backend/` are
-there as the build source (and the fallback if you ever build from
-source instead of pulling).
+Make a folder somewhere sensible, e.g.
+`/srv/dev-disk-by-label-data/docker/clipboard-transferer`, and put
+exactly two files in it:
 
-### 2. Prepare the data directory (first-boot permissions)
+- **`compose.yaml`** — download it from the repo:
+  `https://raw.githubusercontent.com/chashu459/clipboard-transferer/main/compose.yaml`
+  (or copy it from a local checkout via SMB/NFS/`scp`).
+- **`.env`** — create it fresh in step 2. Do **not** copy a `.env`
+  file from anywhere else.
 
-The container runs as uid 10001 (`appuser`), and the `./data`
-bind-mount shadows the image's `/data` ownership with the host
-directory's. If `./data` is root-owned, the container cannot create
-the database and fails on first boot. Prepare it before starting:
-
-```bash
-cd /srv/dev-disk-by-label-data/docker/clipboard-transferer
-mkdir -p data
-chown 10001:10001 data
-ls -ld data   # expect: drwxr-xr-x ... 10001 10001 data
-```
-
-Do **not** `chmod 777 data` as a shortcut. If you use the OMV Compose
-plugin instead of SSH, create the `data` folder the same way first
-(SSH, or the OMV file browser if it lets you set the owner to uid
-10001) — the plugin itself creates project folders as root.
-
-Troubleshooting: if `docker compose logs clipboard` shows
-`unable to open database file` or a WAL-creation error on first boot,
-stop the container, run the `chown` above, and start again. The
-database file itself, once created, is owned by uid 10001 as well.
-
-### 3. Create `.env` with a token you generate yourself
+### 2. Create `.env` with a token you generate yourself
 
 On the NAS, in the project folder:
 
 ```bash
 cd /srv/dev-disk-by-label-data/docker/clipboard-transferer
-cp .env.example .env
 openssl rand -hex 32
 ```
 
-Paste the output of `openssl rand -hex 32` as the value of
-`CLIPBOARD_API_TOKEN` in `.env`. The token **must be exactly 64
-hexadecimal characters** (256 bits); the server refuses to start with
-anything else — short, non-hex, or the `CHANGE_ME_...` placeholder
-all fail startup with a clear error, so a forgotten replacement fails
-loudly instead of running with a guessable token. Never share the
-token with anyone, never paste it into chat, and never commit `.env`
-(it is gitignored).
+Create a file named `.env` there containing one line with the output
+of that command as the value:
+
+```bash
+CLIPBOARD_API_TOKEN=<the 64 hex characters from openssl rand -hex 32>
+```
+
+The token **must be exactly 64 hexadecimal characters** (256 bits);
+the server refuses to start with anything else — short, non-hex, or
+the `CHANGE_ME_...` placeholder all fail startup with a clear error,
+so a forgotten replacement fails loudly instead of running with a
+guessable token. Never share the token with anyone, never paste it
+into chat, and never commit `.env` (it is gitignored).
 
 **Shared-token warning:** this one token grants access to all devices
 and all clipboard history. If it ever leaks, rotate it: put a fresh
@@ -101,7 +95,7 @@ token stops working immediately.
 Optional: adjust `MAX_ENTRIES` / `MAX_CONTENT_BYTES` in `.env`.
 Keep `ENABLE_API_DOCS=false` on the NAS.
 
-### 4. Pull the prebuilt image from GHCR
+### 3. Pull the prebuilt image from GHCR
 
 The repo is public, so the published image is public too and the NAS
 can pull it without logging in:
@@ -128,7 +122,7 @@ it is only a *read* token, but treat it like a secret anyway. If
 build has not finished (or has not run) yet — check the repo's
 Actions tab and wait for a green run on `main` first.
 
-### 5. Start the service
+### 4. Start the service
 
 ```bash
 docker compose up -d
@@ -137,17 +131,17 @@ docker compose logs -f clipboard
 ```
 
 Or, in the OMV Compose plugin: Services → Compose → Files → Add,
-paste the contents of `docker-compose.yml`, copy the `.env` file in
-next to it, then hit Up. (Prepare the `data/` directory per step 2
-and log in to GHCR per step 4 first.)
+paste the contents of `compose.yaml`, put the `.env` file in the
+project folder it creates, then hit Up. (Log in to GHCR per step 3
+first, if you needed to.)
 
 On first start the server runs the Alembic migration
-(`alembic upgrade head`): an empty database gets the schema created,
-and a pre-Alembic M1 database is stamped at the initial migration
-without touching its data. Watch the logs for the Alembic lines; a
-migration error there means the container will not serve requests.
+(`alembic upgrade head`): an empty database gets the schema created.
+Watch the logs for the Alembic lines; a migration error there means
+the container will not serve requests. Docker also creates the
+`clipboard-data` volume on first start — no action needed from you.
 
-### 6. Expose it over Tailscale Serve (the only remote access path)
+### 5. Expose it over Tailscale Serve (the only remote access path)
 
 The compose file binds the host port to loopback only
 (`127.0.0.1:8091`), so the service is **not** reachable from the LAN
@@ -181,7 +175,7 @@ tailscale serve --https=443 off    # remove just this HTTPS serve config
 tailscale serve status              # confirm it is gone
 ```
 
-### 7. Check health (from the NAS itself)
+### 6. Check health (from the NAS itself)
 
 ```bash
 curl http://127.0.0.1:8091/health
@@ -193,7 +187,7 @@ curl http://127.0.0.1:8091/health
 ## Example curl commands (over Tailscale Serve)
 
 Run these from a Mac on the same tailnet. Replace
-`$NAS_TAILNET_NAME` with the NAS's Tailnet hostname (see step 6) and
+`$NAS_TAILNET_NAME` with the NAS's Tailnet hostname (see step 5) and
 export your token from the NAS `.env` — never type a real token into
 a shared doc:
 
@@ -276,21 +270,20 @@ any WAL content, into a consistent snapshot, without stopping the
 server. **Do not back up by copying only the live `.db` file:**
 entries still sitting in the `-wal` file would be silently lost.
 
+The database lives in the named volume, so copy the backup out of
+the container with `docker cp`:
+
 ```bash
 # Inside the container (no sqlite3 CLI needed on the host):
 docker compose exec clipboard python -m app.backup backup \
   /data/clipboard.db /data/clipboard-backup-$(date +%Y%m%d).db
-# The backup file lands in ./data/ — copy it somewhere safe:
-cp data/clipboard-backup-*.db /path/to/backups/
+# Copy it out of the container to somewhere safe:
+docker cp clipboard-transferer:/data/clipboard-backup-$(date +%Y%m%d).db /path/to/backups/
+docker compose exec clipboard rm /data/clipboard-backup-$(date +%Y%m%d).db
 ```
 
-Alternative, if the `sqlite3` CLI is installed on the NAS host:
-
-```bash
-sqlite3 data/clipboard.db ".backup 'clipboard-backup-$(date +%Y%m%d).db'"
-```
-
-Verify a backup before you need it:
+Verify a backup before you need it (needs the `sqlite3` CLI on the
+NAS host, or any machine with it):
 `sqlite3 <backup-file> "PRAGMA integrity_check;"` should print `ok`.
 
 ## Restoring
@@ -302,28 +295,18 @@ alongside a stale `-wal` can corrupt or resurrect old data).
 
 ```bash
 docker compose stop clipboard
-# Copy the backup file into ./data/ first (via SMB/NFS/scp):
-cp /path/to/backups/clipboard-backup-YYYYMMDD.db data/clipboard-backup.db
+# Copy the backup file into the container first:
+docker cp /path/to/backups/clipboard-backup-YYYYMMDD.db clipboard-transferer:/data/clipboard-backup.db
 # Restore inside a throwaway container (runs as uid 10001, so the
 # restored file keeps the right ownership):
 docker compose run --rm clipboard python -m app.backup restore \
   /data/clipboard-backup.db /data/clipboard.db
-rm data/clipboard-backup.db
 docker compose up -d
+# Clean up the temporary copy now that the service is running again:
+docker compose exec clipboard rm /data/clipboard-backup.db
 curl http://127.0.0.1:8091/health
 curl https://$NAS_TAILNET_NAME/v1/entries?limit=5 \
   -H "Authorization: Bearer $CLIPBOARD_API_TOKEN"   # entries are back
-```
-
-Host-side alternative (needs `python3` on the NAS; run from the
-project folder, then fix ownership because the copy is root-owned):
-
-```bash
-docker compose stop clipboard
-rm -f data/clipboard.db data/clipboard.db-wal data/clipboard.db-shm
-cp /path/to/backups/clipboard-backup-YYYYMMDD.db data/clipboard.db
-chown 10001:10001 data/clipboard.db
-docker compose up -d
 ```
 
 ## Updating
@@ -331,27 +314,30 @@ docker compose up -d
 - **Update:** every push to `main` builds and publishes a new
   `latest` image automatically. On the NAS, pull it and restart —
   no build step: check the repo's Actions tab shows a green run
-  first, then `docker compose pull && docker compose up -d`. Copy
-  any new project files over as well (keeping your `.env` and
-  `data/`). The server runs Alembic migrations on startup
-  automatically; check the logs for the migration lines. Never edit
-  a migration that has already run on the NAS, and never downgrade
-  the NAS database. If you ever want to build from source instead,
-  use the build override:
-  `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+  first, then `docker compose pull && docker compose up -d`. If
+  `compose.yaml` itself changed, copy the new version over too
+  (keeping your `.env`); the database stays in the named volume,
+  so there is nothing else to copy. The server runs Alembic
+  migrations on startup automatically; check the logs for the
+  migration lines. Never edit a migration that has already run
+  on the NAS, and never downgrade the NAS database. If you ever
+  want to build from source instead, use the build override
+  (`compose.build.yaml` in the repo):
+  `docker compose -f compose.yaml -f compose.build.yaml up -d --build`.
 - **Token rotation:** put a fresh `openssl rand -hex 32` value in
   `.env`, run `docker compose up -d` to restart, and update every
   client. The old token stops working immediately.
 - **Logs:** `docker compose logs clipboard` — logs never contain
   clipboard contents, only entry ids, device ids, and content lengths.
+- **Starting over:** `docker compose down -v` stops the service and
+  deletes the `clipboard-data` volume — all clipboard history is
+  gone. Only do this if you mean it (and have a backup).
 
 ## Troubleshooting
 
-- `unable to open database file` / WAL errors on first boot:
-  `./data` ownership — see step 2 (`chown 10001:10001 data`).
 - Container exits at startup mentioning `CLIPBOARD_API_TOKEN`:
   the token is missing, not 64 hex chars, or still the placeholder —
-  regenerate it with `openssl rand -hex 32` (step 3).
+  regenerate it with `openssl rand -hex 32` (step 2).
 - `503 database is busy` on an upload: transient SQLite writer
   contention; the client should retry the upload (same entry UUID —
   the retry is idempotent).
@@ -359,7 +345,7 @@ docker compose up -d
   `manifest unknown`: the image has not been published yet, or the
   package visibility changed. Check the repo's Actions tab for a
   green build on `main` first; if the build is green and it still
-  fails, log in to GHCR per step 4 with a token that has
+  fails, log in to GHCR per step 3 with a token that has
   `read:packages` and pull again.
 - Tailscale Serve not reachable: check `tailscale status` (NAS up?)
   and `tailscale serve status` (config present?) on the NAS, and that
@@ -367,3 +353,9 @@ docker compose up -d
 - LAN device *can* reach port 8091: the deployment is not
   Tailscale-only — check the compose `ports:` line is
   `127.0.0.1:8091:8000` and that no other process is serving 8091.
+- History looks empty after moving the project folder: it shouldn't
+  — the compose file pins the project name, so the volume is always
+  `clipboard-transferer_clipboard-data` regardless of the folder.
+  Check with `docker volume ls | grep clipboard` and
+  `docker compose ps` to confirm you are looking at the same
+  deployment.
