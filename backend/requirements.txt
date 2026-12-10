@@ -1,0 +1,6 @@
+# Pinned versions (installed + tested locally, 2026-12-09).
+# Rebuilds months later pull these exact versions, not new ones.
+fastapi==0.116.2
+sqlalchemy==2.1.10
+uvicorn[standard]==0.35.0
+alembic==1.20.1

@@ -1,0 +1,151 @@
+# clipboard-transferer
+
+Private, self-hosted plain-text clipboard sharing between MacBooks and
+iPhone. The backend runs on an OpenMediaVault NAS, intended to be
+reachable only over a private Tailscale network (see DEPLOY.md —
+Tailscale-only access is a deployment property that must be verified
+on the NAS; it is not proven by this repo alone).
+
+Sync is asymmetric by design:
+
+- Mac clients **automatically upload** new plain-text clipboard content.
+- Nothing is ever pushed to a local clipboard automatically. Receiving
+  always requires the user to open the app, refresh history, pick an
+  entry, and explicitly copy it.
+- Manual push is also supported for when automatic monitoring is off.
+
+M1 is the NAS backend only. M2+ adds the macOS menu bar app, iOS
+Shortcuts, a native iOS app, and eventually a Windows client — all
+against the same API.
+
+## Layout
+
+```
+backend/app/          FastAPI app (main, config, database, models, schemas,
+                      auth, backup)
+backend/alembic/      Alembic migrations (0001_initial matches the M1 schema)
+backend/alembic.ini   Alembic CLI config (server migrates on startup itself)
+backend/tests/        pytest suite (TestClient, file-DB migration probes,
+                      backup/restore, real-server concurrency tests)
+Dockerfile            python:3.12-slim, non-root (uid 10001), uvicorn on :8000
+docker-compose.yml    service `clipboard`, 127.0.0.1:8091 only, ./data:/data
+.env.example          placeholder config — copy to .env on the NAS only
+DEPLOY.md             deployment guide + verification checklist
+```
+
+## API
+
+All endpoints except `GET /health` require
+`Authorization: Bearer <CLIPBOARD_API_TOKEN>` (401 otherwise).
+Timestamps are UTC ISO-8601. History is newest-first, paginated.
+Interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are
+**disabled by default**; set `ENABLE_API_DOCS=true` for local
+development only, never on the NAS.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/health` | Unauthenticated, `{"status": "ok"}` |
+| GET | `/v1/devices` | List registered devices |
+| POST | `/v1/devices` | Register / re-register `{id, name, platform}`; 201 new, 200 existing |
+| GET | `/v1/entries?limit=50&offset=0` | Newest-first; limit 1–100, default 50 |
+| POST | `/v1/entries` | `{id, device_id, content, client_created_at}`; repeated UUID with identical device/content/timestamp returns the existing entry (200), no duplicate; same UUID with different device, content, or timestamp → 409; unknown `device_id` → 400; oversize content → 413 |
+| GET | `/v1/entries/{id}` | 404 if missing |
+| DELETE | `/v1/entries/{id}` | 204, 404 if missing |
+
+`client_created_at` must be timezone-aware (e.g. `...Z`); naive
+timestamps are rejected (422), aware timestamps are normalised to
+UTC, and timestamps more than 24 hours in the future are rejected
+(422). Entries are pruned to `MAX_ENTRIES` (default 100) by a single
+deterministic DELETE in the same transaction as the insert. Identical
+content is kept as separate entries — only a repeated entry UUID
+deduplicates. Clipboard contents are never logged; logs carry only
+entry id, device id, and content length.
+
+## Security model (read this)
+
+- The container binds **loopback only** (`127.0.0.1:8091`). Clients
+  reach it over Tailscale via `tailscale serve` (HTTPS on the NAS's
+  Tailnet hostname). There is no Caddy route and no router port
+  forward. Verify LAN isolation after deployment (DEPLOY.md).
+- **One shared token grants access to all devices and all clipboard
+  history.** Any holder of `CLIPBOARD_API_TOKEN` can register any
+  device, upload as any device, and read/delete every entry. That is
+  an accepted M1 limitation; per-device auth is not implemented.
+  If the token leaks, rotate it everywhere: change `.env` on the NAS,
+  restart the container, and update every client — the old token
+  stops working immediately.
+
+## Local development
+
+```bash
+cd clipboard-transferer
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements-dev.txt
+
+# Run the server locally (from the backend/ directory):
+cd backend
+CLIPBOARD_API_TOKEN=abababababababababababababababababababababababababababababababab \
+  DATABASE_URL=sqlite:///./clipboard.db \
+  uvicorn app.main:app --reload --port 8000
+
+# Run the tests (from the backend/ directory):
+cd backend
+python -m pytest -q
+```
+
+The token above is `"ab" * 32` — a clearly fake, format-valid test
+token (64 hex chars), never a real secret. The server refuses to
+start without a valid 64-hex token. Do not put a real token in any
+file in this repo; `.env` is gitignored and is only created on the
+NAS (see DEPLOY.md).
+
+## Configuration
+
+Settings are read once at startup; changing any of them requires a
+container restart.
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `CLIPBOARD_API_TOKEN` | — (required) | Exactly 64 hex chars (256 bits); generate with `openssl rand -hex 32`. Short, non-hex, or placeholder values fail startup. |
+| `DATABASE_URL` | `sqlite:////data/clipboard.db` | SQLite only; other URLs fail startup. Locally use `sqlite:///./clipboard.db`. |
+| `MAX_ENTRIES` | `100` | Retention limit, allowed 1–100000. |
+| `MAX_CONTENT_BYTES` | `102400` | Max entry size in UTF-8 bytes, allowed 1024–10485760. Content also has a 200,000-character schema limit. |
+| `ENABLE_API_DOCS` | `false` | `true` enables `/docs`, `/redoc`, `/openapi.json` (local dev only). |
+
+SQLite runs in WAL mode with `busy_timeout` 10,000 ms. The database
+file lives in a Docker volume (`./data:/data`) and is never shared
+over SMB. On shutdown the server checkpoints the WAL
+(`PRAGMA wal_checkpoint(TRUNCATE)`) and disposes the engine.
+
+## Database migrations
+
+Schema changes are managed by Alembic (`backend/alembic/`). The
+server runs `alembic upgrade head` on startup, so deploying a new
+version migrates the database automatically. A pre-Alembic M1
+database (tables created by `create_all`, no version row) is stamped
+at the initial migration on first startup — its schema matches
+`0001_initial` exactly and its data is untouched.
+
+To add a migration (development machine):
+
+```bash
+cd backend
+alembic revision --autogenerate -m "describe the change"
+# Review the generated file in alembic/versions/ carefully, then:
+alembic upgrade head   # applies it to your local dev DB
+```
+
+Never edit a migration that has already run on the NAS. Downgrades
+(`alembic downgrade`) are for development databases only — do not
+downgrade the NAS database.
+
+## Backup and restore
+
+Back up with SQLite's online backup API — it copies a live database,
+including WAL content, into a consistent snapshot. Never back up by
+copying only the live `.db` file (entries still in the `-wal` file
+would be lost). Full procedure, including restore, is in DEPLOY.md;
+the helper is `backend/app/backup.py`
+(`python -m app.backup backup <src> <dest>` /
+`python -m app.backup restore <backup> <dest>`).
