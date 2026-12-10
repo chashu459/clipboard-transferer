@@ -1,0 +1,13 @@
+# Local build override — NOT used on the NAS by default.
+#
+# The NAS pulls the prebuilt image from GHCR (see docker-compose.yml).
+# Use this file only to build the image locally, e.g. on a dev machine:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# It adds a `build:` section to the clipboard service and tags the
+# result with the same GHCR image name.
+services:
+  clipboard:
+    build: .
+    image: ghcr.io/chashu459/clipboard-transferer:latest

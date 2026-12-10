@@ -28,7 +28,10 @@ backend/alembic.ini   Alembic CLI config (server migrates on startup itself)
 backend/tests/        pytest suite (TestClient, file-DB migration probes,
                       backup/restore, real-server concurrency tests)
 Dockerfile            python:3.12-slim, non-root (uid 10001), uvicorn on :8000
-docker-compose.yml    service `clipboard`, 127.0.0.1:8091 only, ./data:/data
+docker-compose.yml    service `clipboard`, 127.0.0.1:8091 only, ./data:/data;
+                      pulls `ghcr.io/chashu459/clipboard-transferer:latest`
+.github/workflows/    `docker-publish.yml` builds + publishes that image to
+                      GHCR on every push to main (see DEPLOY.md)
 .env.example          placeholder config — copy to .env on the NAS only
 DEPLOY.md             deployment guide + verification checklist
 ```

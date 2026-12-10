@@ -28,19 +28,26 @@ python -m pytest -q          # 53 tests green (see README for setup)
 python -c "import yaml; yaml.safe_load(open('../docker-compose.yml'))"  # compose syntax
 ```
 
-Note: Docker is **not** installed on the dev VM, so the image build
-was **not** tested locally. The first `docker compose up -d --build`
-on the NAS performs the build; watch its output for errors.
+Note: the Docker image is built by GitHub Actions
+(`.github/workflows/docker-publish.yml`) on every push to `main` and
+published to `ghcr.io/chashu459/clipboard-transferer:latest` — the NAS
+pulls that prebuilt image, so no local build is needed anywhere.
+The image build is **not** tested locally; the first successful
+Actions run is the first real build. Check it is green under the
+repo's Actions tab before deploying a new version.
 
 ## [NAS] Commands Chashu runs manually on the OMV NAS
 
 ### 1. Copy the project to the NAS
 
-Copy the whole `clipboard-transferer` folder somewhere sensible, e.g.
+Copy the project folder somewhere sensible, e.g.
 `/srv/dev-disk-by-label-data/docker/clipboard-transferer`
 (via SMB, NFS, or `scp`). Do **not** copy a `.env` file from anywhere
-else — create it fresh in step 3. The folder must contain
-`Dockerfile`, `docker-compose.yml`, `backend/`, and `.env.example`.
+else — create it fresh in step 3. With the prebuilt image, only
+`docker-compose.yml` and `.env.example` are strictly required on the
+NAS; copy the whole folder anyway so `Dockerfile` and `backend/` are
+there as the build source (and the fallback if you ever build from
+source instead of pulling).
 
 ### 2. Prepare the data directory (first-boot permissions)
 
@@ -94,18 +101,45 @@ token stops working immediately.
 Optional: adjust `MAX_ENTRIES` / `MAX_CONTENT_BYTES` in `.env`.
 Keep `ENABLE_API_DOCS=false` on the NAS.
 
-### 4. Start the service
+### 4. Pull the prebuilt image from GHCR
+
+The repo is public, so the published image is public too and the NAS
+can pull it without logging in:
 
 ```bash
-docker compose up -d --build
+docker compose pull
+```
+
+If `docker compose pull` reports `denied` / `unauthorized` anyway
+(e.g. the package visibility was changed), log in once with a
+read-only token you create yourself on github.com — a classic
+personal access token with the `read:packages` scope is enough —
+then pull again:
+
+```bash
+echo <your-read-only-token> | docker login ghcr.io -u chashu459 --password-stdin
+docker compose pull
+```
+
+Docker stores the login, so this is a one-time step unless the token
+is revoked. Never paste the token into chat or commit it anywhere;
+it is only a *read* token, but treat it like a secret anyway. If
+`docker compose pull` reports the image as not found, the Actions
+build has not finished (or has not run) yet — check the repo's
+Actions tab and wait for a green run on `main` first.
+
+### 5. Start the service
+
+```bash
+docker compose up -d
 docker compose ps
 docker compose logs -f clipboard
 ```
 
 Or, in the OMV Compose plugin: Services → Compose → Files → Add,
-paste the contents of `docker-compose.yml`, copy the `backend/`,
-`Dockerfile`, and `.env` files in next to it (same layout as the
-repo), then hit Up. (Prepare the `data/` directory per step 2 first.)
+paste the contents of `docker-compose.yml`, copy the `.env` file in
+next to it, then hit Up. (Prepare the `data/` directory per step 2
+and log in to GHCR per step 4 first.)
 
 On first start the server runs the Alembic migration
 (`alembic upgrade head`): an empty database gets the schema created,
@@ -113,7 +147,7 @@ and a pre-Alembic M1 database is stamped at the initial migration
 without touching its data. Watch the logs for the Alembic lines; a
 migration error there means the container will not serve requests.
 
-### 5. Expose it over Tailscale Serve (the only remote access path)
+### 6. Expose it over Tailscale Serve (the only remote access path)
 
 The compose file binds the host port to loopback only
 (`127.0.0.1:8091`), so the service is **not** reachable from the LAN
@@ -147,7 +181,7 @@ tailscale serve --https=443 off    # remove just this HTTPS serve config
 tailscale serve status              # confirm it is gone
 ```
 
-### 6. Check health (from the NAS itself)
+### 7. Check health (from the NAS itself)
 
 ```bash
 curl http://127.0.0.1:8091/health
@@ -159,7 +193,7 @@ curl http://127.0.0.1:8091/health
 ## Example curl commands (over Tailscale Serve)
 
 Run these from a Mac on the same tailnet. Replace
-`$NAS_TAILNET_NAME` with the NAS's Tailnet hostname (see step 5) and
+`$NAS_TAILNET_NAME` with the NAS's Tailnet hostname (see step 6) and
 export your token from the NAS `.env` — never type a real token into
 a shared doc:
 
@@ -294,11 +328,17 @@ docker compose up -d
 
 ## Updating
 
-- **Update:** copy the new project files over (keeping your `.env`
-  and `data/`), then `docker compose up -d --build`. The server runs
-  Alembic migrations on startup automatically; check the logs for
-  the migration lines. Never edit a migration that has already run
-  on the NAS, and never downgrade the NAS database.
+- **Update:** every push to `main` builds and publishes a new
+  `latest` image automatically. On the NAS, pull it and restart —
+  no build step: check the repo's Actions tab shows a green run
+  first, then `docker compose pull && docker compose up -d`. Copy
+  any new project files over as well (keeping your `.env` and
+  `data/`). The server runs Alembic migrations on startup
+  automatically; check the logs for the migration lines. Never edit
+  a migration that has already run on the NAS, and never downgrade
+  the NAS database. If you ever want to build from source instead,
+  use the build override:
+  `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
 - **Token rotation:** put a fresh `openssl rand -hex 32` value in
   `.env`, run `docker compose up -d` to restart, and update every
   client. The old token stops working immediately.
@@ -315,6 +355,12 @@ docker compose up -d
 - `503 database is busy` on an upload: transient SQLite writer
   contention; the client should retry the upload (same entry UUID —
   the retry is idempotent).
+- `docker compose pull` fails with `denied` / `unauthorized`, or
+  `manifest unknown`: the image has not been published yet, or the
+  package visibility changed. Check the repo's Actions tab for a
+  green build on `main` first; if the build is green and it still
+  fails, log in to GHCR per step 4 with a token that has
+  `read:packages` and pull again.
 - Tailscale Serve not reachable: check `tailscale status` (NAS up?)
   and `tailscale serve status` (config present?) on the NAS, and that
   the requesting device is on the same tailnet.

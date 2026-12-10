@@ -1,6 +1,9 @@
 services:
   clipboard:
-    build: .
+    # Prebuilt image from GHCR (built by .github/workflows/docker-publish.yml
+    # on every push to main). The NAS pulls it — no build step there.
+    # Fallback: replace this line with `build: .` to build from source.
+    image: ghcr.io/chashu459/clipboard-transferer:latest
     container_name: clipboard-transferer
     ports:
       # host:container. 8091 avoids OMV's 8080 portal and Splitwise's 8090.
