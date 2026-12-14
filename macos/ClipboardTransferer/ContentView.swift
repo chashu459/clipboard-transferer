@@ -21,6 +21,13 @@ struct ContentView: View {
     @State private var hoveredEntryID: UUID?
     @State private var copiedToastVisible = false
     @State private var toastDismissTask: Task<Void, Never>?
+    /// nil = automatic: settings shown only while not configured.
+    /// Set by tapping the Settings header; reset on each popover open.
+    @State private var showSettings: Bool?
+
+    private var settingsVisible: Bool {
+        showSettings ?? !appState.isConfigured
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -56,6 +63,9 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            // Settings visibility back to automatic on each open:
+            // expanded while not configured, collapsed once set up.
+            showSettings = nil
             // Refresh on every popover open. The `.task` above may run
             // only once if the window's view persists across opens, so
             // it cannot be relied on for this.
@@ -237,19 +247,31 @@ struct ContentView: View {
 
     private var settingsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Settings")
-                    .font(.headline)
-                Spacer()
-                if !appState.isConfigured {
-                    Text("Set up to start")
-                        .font(.caption)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.accentColor.opacity(0.15))
-                        .clipShape(Capsule())
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showSettings = !settingsVisible
                 }
+            } label: {
+                HStack {
+                    Text("Settings")
+                        .font(.headline)
+                    Image(systemName: settingsVisible ? "chevron.down" : "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !appState.isConfigured {
+                        Text("Set up to start")
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.15))
+                            .clipShape(Capsule())
+                    }
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            if settingsVisible {
             TextField("Server URL, e.g. https://nas.<tailnet>.ts.net", text: $serverURLText)
                 .textFieldStyle(.roundedBorder)
             HStack {
@@ -305,6 +327,7 @@ struct ContentView: View {
                 Text(testResult)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
             }
         }
     }

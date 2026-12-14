@@ -80,7 +80,10 @@ First open in Xcode:
 
 Click the clipboard icon in the menu bar to open the popover. On first
 launch it shows **Not configured** and the Settings section is
-highlighted — nothing is monitored until both are set:
+expanded — nothing is monitored until both are set. Once configured,
+Settings collapses behind its header button on each open; click the
+header to expand it again. Clicking a history entry copies it to the
+local clipboard (a "Copied" toast confirms).
 
 1. **Server URL** — the backend base URL, e.g.
    `https://nas.<tailnet>.ts.net` (replace `<tailnet>` with the real
