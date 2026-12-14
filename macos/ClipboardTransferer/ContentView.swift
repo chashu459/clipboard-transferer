@@ -6,8 +6,8 @@ import ClipboardCore
 ///
 /// Everything here is an explicit user action: history refreshes only
 /// when the popover opens or Refresh History is tapped, and remote
-/// content reaches the local pasteboard only through a per-entry Copy
-/// button (`AppState.copyRemoteEntry`). Nothing here auto-writes to the
+/// content reaches the local pasteboard only by clicking a history
+/// entry (`AppState.copyRemoteEntry`). Nothing here auto-writes to the
 /// pasteboard.
 struct ContentView: View {
     @EnvironmentObject private var appState: AppState
@@ -18,7 +18,9 @@ struct ContentView: View {
     @State private var testResult: String?
     @State private var isTestingConnection = false
     @State private var isRefreshingHistory = false
-    @State private var justCopiedID: UUID?
+    @State private var hoveredEntryID: UUID?
+    @State private var copiedToastVisible = false
+    @State private var toastDismissTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -34,6 +36,19 @@ struct ContentView: View {
         }
         .padding(12)
         .frame(width: 340)
+        .overlay(alignment: .bottom) {
+            if copiedToastVisible {
+                Label("Copied", systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(radius: 4, y: 2)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: copiedToastVisible)
         .task {
             await appState.startup()
             if appState.isConfigured {
@@ -169,30 +184,52 @@ struct ContentView: View {
         }
     }
 
+    /// The whole row is the copy action: click an entry to copy it to
+    /// the local clipboard (the only remote-to-local write), with a
+    /// brief toast as confirmation. Hover highlights the row so it
+    /// reads as tappable.
     private func historyRow(_ item: HistoryEntry) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.entry.content)
-                    .font(.body)
-                    .lineLimit(2)
-                Text("\(item.deviceName ?? "Unknown device") • \(item.entry.clientCreatedAt.formatted(date: .omitted, time: .shortened))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        Button {
+            Task {
+                await appState.copyRemoteEntry(item.entry)
+                showCopiedToast()
             }
-            Spacer()
-            Button(justCopiedID == item.id ? "Copied" : "Copy") {
-                Task {
-                    await appState.copyRemoteEntry(item.entry)
-                    justCopiedID = item.id
-                    try? await Task.sleep(for: .seconds(2))
-                    if justCopiedID == item.id {
-                        justCopiedID = nil
-                    }
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.entry.content)
+                        .font(.body)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text("\(item.deviceName ?? "Unknown device") • \(item.entry.clientCreatedAt.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
+                Spacer()
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(!appState.isRegistered)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.accentColor.opacity(hoveredEntryID == item.id ? 0.12 : 0))
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!appState.isRegistered)
+        .onHover { hovering in
+            hoveredEntryID = hovering ? item.id : nil
+        }
+        .help("Click to copy")
+    }
+
+    private func showCopiedToast() {
+        toastDismissTask?.cancel()
+        copiedToastVisible = true
+        toastDismissTask = Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            copiedToastVisible = false
         }
     }
 
