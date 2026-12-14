@@ -11,6 +11,9 @@ import PackageDescription
 
 let package = Package(
     name: "ClipboardCore",
+    // Duration / Task.sleep(for:) require macOS 13+; the app targets 14.
+    // (Ignored on Linux, where this package is also tested.)
+    platforms: [.macOS(.v14)],
     products: [
         .library(name: "ClipboardCore", targets: ["ClipboardCore"]),
     ],
