@@ -5,3 +5,7 @@ __pycache__/
 *.db
 *.pyc
 .pytest_cache/
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/

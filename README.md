@@ -36,7 +36,26 @@ compose.build.yaml    local-build override (adds `build: .`)
                       GHCR on every push to main (see DEPLOY.md)
 .env.example          placeholder config — copy to .env on the NAS only
 DEPLOY.md             deployment guide + verification checklist
+macos/ClipboardCore/  SwiftPM package: all testable M2 client logic
+                      (API client, monitor, history, settings).
+                      Foundation-only; builds and tests on Linux.
+macos/ClipboardTransferer/  Xcode app target: native macOS menu-bar app
+                      (SwiftUI MenuBarExtra + popover). Apple-only
+                      adapters (NSPasteboard, Keychain, UserDefaults).
+macos/ClipboardTransferer.xcodeproj/  Hand-written Xcode project (macOS 14+,
+                      Swift 6, no App Sandbox). See macos/README.md.
 ```
+
+## macOS client (M2)
+
+The native menu-bar app lives in `macos/` — full build, configuration,
+and usage docs are in [macos/README.md](macos/README.md). In short:
+
+- **Build on a Mac** (Xcode 16+): `xcodebuild -project macos/ClipboardTransferer.xcodeproj -target ClipboardTransferer -configuration Debug build`, or open the project in Xcode and press ⌘R. The Xcode project was hand-written on Linux and has never been built — first build on a Mac may need a development team selected and the local package re-resolved.
+- **Test the logic anywhere:** `cd macos/ClipboardCore && swift test` (52 tests; needs a Swift 6 toolchain, e.g. from swift.org). Integration tests against a locally-run backend are env-gated — see `macos/ClipboardCore/Tests/ClipboardCoreTests/IntegrationTests.swift`.
+- **Configure in the app:** server base URL (the Tailscale Serve HTTPS endpoint) and API token. The token lives only in the macOS Keychain (service `com.clipboard-transferer.api-token`); settings and the device UUID live in UserDefaults.
+- **Behaviour:** polls the pasteboard every ~400 ms and auto-uploads new plain-text copies; remote content is never applied automatically — refresh history, pick an entry, Copy. Pause/resume and manual Push are in the popover.
+- **Limitations:** plain text only; no offline cache and no retry queue (M3); monitoring starts when the popover is first opened, not at login.
 
 ## API
 
