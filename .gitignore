@@ -9,3 +9,4 @@ __pycache__/
 .swiftpm/
 xcuserdata/
 DerivedData/
+.DS_Store
