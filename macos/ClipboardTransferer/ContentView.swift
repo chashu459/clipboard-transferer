@@ -41,6 +41,12 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            // Refresh on every popover open. The `.task` above may run
+            // only once if the window's view persists across opens, so
+            // it cannot be relied on for this.
+            if appState.isConfigured {
+                Task { await refreshHistory() }
+            }
             if serverURLText.isEmpty {
                 serverURLText = appState.settings.serverBaseURL
             }
@@ -155,7 +161,10 @@ struct ContentView: View {
                         }
                     }
                 }
-                .frame(maxHeight: 220)
+                // Fixed height, not maxHeight: in a self-sizing
+                // MenuBarExtra window a ScrollView with only a maximum
+                // height can collapse to zero and hide the entries.
+                .frame(height: 220)
             }
         }
     }
