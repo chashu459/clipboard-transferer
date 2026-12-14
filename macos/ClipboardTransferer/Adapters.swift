@@ -11,7 +11,9 @@ import ClipboardCore
 /// pasteboard and never writes to it except for the explicit "Copy"
 /// action on a remote entry (via `writePlainText`). Never logs
 /// clipboard content.
-final class NSPasteboardAdapter: Pasteboard, @unchecked Sendable {
+// Qualified: AppKit/SwiftUI also export a `Pasteboard` type on newer
+// SDKs, so the unqualified name is ambiguous in the app target.
+final class NSPasteboardAdapter: ClipboardCore.Pasteboard, @unchecked Sendable {
     // NSPasteboard is not formally Sendable; the general pasteboard's
     // accessors are safe to call from any thread, and the monitor only
     // calls these from its own actor context or the main actor.

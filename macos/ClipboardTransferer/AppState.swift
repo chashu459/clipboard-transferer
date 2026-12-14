@@ -42,7 +42,7 @@ final class AppState: ObservableObject {
     private let settingsStore: any SettingsStore
     private let tokenStore: any TokenStore
     private let identityStore: any DeviceIdentityStore
-    private let pasteboard: any Pasteboard
+    private let pasteboard: any ClipboardCore.Pasteboard
 
     // MARK: - Rebuildable client pieces
 
@@ -58,7 +58,7 @@ final class AppState: ObservableObject {
         settingsStore: any SettingsStore = UserDefaultsSettingsStore(),
         tokenStore: any TokenStore = KeychainTokenStore(),
         identityStore: any DeviceIdentityStore = UserDefaultsDeviceIdentityStore(),
-        pasteboard: any Pasteboard = NSPasteboardAdapter()
+        pasteboard: any ClipboardCore.Pasteboard = NSPasteboardAdapter()
     ) {
         self.settingsStore = settingsStore
         self.tokenStore = tokenStore
