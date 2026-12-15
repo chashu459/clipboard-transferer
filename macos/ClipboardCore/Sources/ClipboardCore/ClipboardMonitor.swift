@@ -184,6 +184,12 @@ public actor ClipboardMonitor {
         guard currentCount != lastChangeCount else { return }
         lastChangeCount = currentCount
 
+        // Never auto-upload concealed/transient/auto-generated content
+        // (e.g. a password copied from a password manager). Checked
+        // before reading the text; baseline is already current, so it
+        // is not picked up later either. Manual push remains explicit.
+        guard !pasteboard.isSensitiveOrTransient else { return }
+
         guard let text = pasteboard.plainText(), !text.isEmpty else { return }
         // Same text as the last successful upload is not a new event.
         guard text != lastUploadedText else { return }

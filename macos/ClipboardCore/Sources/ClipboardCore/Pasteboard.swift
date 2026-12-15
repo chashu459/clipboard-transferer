@@ -17,9 +17,21 @@ public protocol Pasteboard: Sendable {
     /// no plain text (images, files, empty, …).
     func plainText() -> String?
 
+    /// True when the current pasteboard content is marked concealed,
+    /// transient, or auto-generated (the org.nspasteboard.* marker
+    /// convention password managers use). Automatic upload must skip
+    /// such content without reading it; an explicit manual push is
+    /// still the user's call.
+    var isSensitiveOrTransient: Bool { get }
+
     /// Writes plain text to the pasteboard (a single normal write).
     /// Returns false when the write failed. Used only for the explicit
     /// "Copy" action on a remote entry.
     @discardableResult
     func writePlainText(_ text: String) -> Bool
+}
+
+public extension Pasteboard {
+    /// Fakes and other minimal conformers have no marker types.
+    var isSensitiveOrTransient: Bool { false }
 }

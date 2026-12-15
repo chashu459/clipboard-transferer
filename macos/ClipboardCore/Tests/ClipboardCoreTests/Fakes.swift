@@ -39,13 +39,15 @@ final class FakePasteboard: Pasteboard, @unchecked Sendable {
     private(set) var changeCount = 0
     private(set) var text: String?
     private(set) var writeCount = 0
+    var isSensitiveOrTransient = false
 
     init(text: String? = nil) {
         self.text = text
     }
 
-    func simulateUserCopy(_ newText: String?) {
+    func simulateUserCopy(_ newText: String?, sensitive: Bool = false) {
         text = newText
+        isSensitiveOrTransient = sensitive
         changeCount += 1
     }
 

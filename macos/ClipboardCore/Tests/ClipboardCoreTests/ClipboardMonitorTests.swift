@@ -82,6 +82,26 @@ final class ClipboardMonitorTests: XCTestCase {
         XCTAssertEqual(uploader.uploads.count, 1)
     }
 
+    func testSensitiveCopyIsNotAutoUploaded() async throws {
+        let (monitor, pasteboard, uploader) = makeMonitor()
+        // e.g. a password copied from a password manager, marked
+        // org.nspasteboard.ConcealedType.
+        pasteboard.simulateUserCopy("hunter2", sensitive: true)
+        await monitor.tick()
+        XCTAssertTrue(uploader.uploads.isEmpty)
+        // Not picked up on later ticks either.
+        await monitor.tick()
+        XCTAssertTrue(uploader.uploads.isEmpty)
+        // A normal copy afterwards uploads as usual.
+        pasteboard.simulateUserCopy("hello")
+        await monitor.tick()
+        XCTAssertEqual(uploader.uploads.map(\.content), ["hello"])
+        // Manual push of sensitive content stays an explicit choice.
+        pasteboard.simulateUserCopy("hunter2", sensitive: true)
+        try await monitor.pushCurrentClipboard()
+        XCTAssertEqual(uploader.uploads.map(\.content), ["hello", "hunter2"])
+    }
+
     func testManualPushUploadsEvenIfIdenticalAndEvenWhenPaused() async throws {
         let (monitor, pasteboard, uploader) = makeMonitor()
         pasteboard.simulateUserCopy("pinned")
