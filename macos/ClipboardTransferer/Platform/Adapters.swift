@@ -48,6 +48,11 @@ final class NSPasteboardAdapter: ClipboardCore.Pasteboard, @unchecked Sendable {
         _ = pasteboard.clearContents()
         return pasteboard.setString(text, forType: .string)
     }
+
+    @discardableResult
+    func clear() -> Bool {
+        pasteboard.clearContents() != 0
+    }
 }
 
 // MARK: - Token store (Keychain)

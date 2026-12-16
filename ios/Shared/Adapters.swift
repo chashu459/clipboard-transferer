@@ -117,6 +117,12 @@ final class UIPasteboardAdapter: ClipboardCore.Pasteboard, @unchecked Sendable {
         pasteboard.string = text
         return true
     }
+
+    @discardableResult
+    func clear() -> Bool {
+        pasteboard.items = []
+        return true
+    }
 }
 
 // MARK: - Token store (Keychain)

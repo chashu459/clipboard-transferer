@@ -106,6 +106,7 @@ development only, never on the NAS.
 | GET | `/v1/entries/{id}` | 404 if missing |
 | PATCH | `/v1/entries/{id}` | `{"pinned": true/false}`; returns the updated entry, 404 if missing |
 | DELETE | `/v1/entries/{id}` | 204, 404 if missing |
+| DELETE | `/v1/entries` | Clear all history, pinned included; 204 |
 
 `client_created_at` must be timezone-aware (e.g. `...Z`); naive
 timestamps are rejected (422), aware timestamps are normalised to

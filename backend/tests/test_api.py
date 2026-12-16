@@ -52,6 +52,7 @@ def test_protected_endpoints_require_auth(client):
         ("get", f"/v1/entries/{uuid.uuid4()}"),
         ("delete", f"/v1/entries/{uuid.uuid4()}"),
         ("patch", f"/v1/entries/{uuid.uuid4()}"),
+        ("delete", "/v1/entries"),
     ]:
         r = client.request(method, path, json={} if method in ("post", "patch") else None)
         assert r.status_code == 401, (method, path, r.status_code)
@@ -277,3 +278,17 @@ def test_pinned_entries_exempt_from_retention(client, auth_headers, monkeypatch)
     # Pinned entry survives on top; newest 3 unpinned follow. Pinned
     # does not count toward the retention limit.
     assert [e["id"] for e in listed] == [pinned_payload["id"]] + list(reversed(ids[2:]))
+
+
+def test_clear_entries_removes_all_including_pinned(client, auth_headers):
+    _register(client, auth_headers)
+    ids = []
+    for i in range(3):
+        payload = _entry_payload(content=f"entry {i}")
+        client.post("/v1/entries", json=payload, headers=auth_headers)
+        ids.append(payload["id"])
+    client.patch(f"/v1/entries/{ids[0]}", json={"pinned": True},
+                 headers=auth_headers)
+    r = client.delete("/v1/entries", headers=auth_headers)
+    assert r.status_code == 204
+    assert client.get("/v1/entries", headers=auth_headers).json() == []

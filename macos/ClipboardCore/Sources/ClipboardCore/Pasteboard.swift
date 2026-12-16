@@ -29,9 +29,16 @@ public protocol Pasteboard: Sendable {
     /// "Copy" action on a remote entry.
     @discardableResult
     func writePlainText(_ text: String) -> Bool
+
+    /// Empties the pasteboard. Explicit user action only.
+    @discardableResult
+    func clear() -> Bool
 }
 
 public extension Pasteboard {
     /// Fakes and other minimal conformers have no marker types.
     var isSensitiveOrTransient: Bool { false }
+
+    /// Minimal conformers cannot clear.
+    func clear() -> Bool { false }
 }

@@ -26,6 +26,11 @@ public final class HistoryService: Sendable {
         return entries.map { HistoryEntry(entry: $0, deviceName: namesByID[$0.deviceId]) }
     }
 
+    /// Clears all shared history, pinned included (explicit action).
+    public func clearHistory() async throws {
+        try await api.clearEntries()
+    }
+
     /// Deletes one entry from shared history (explicit user action).
     public func deleteEntry(id: UUID) async throws {
         try await api.deleteEntry(id: id)

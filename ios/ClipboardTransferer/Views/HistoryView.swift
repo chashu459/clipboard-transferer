@@ -207,8 +207,13 @@ struct HistoryView: View {
                         }
                     }
                 } label: {
-                    Label(filterLabel, systemImage: "line.3.horizontal.decrease.circle")
-                        .font(.callout)
+                    HStack {
+                        Text(filterLabel)
+                        Spacer()
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                    }
+                    .font(.callout)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Filter history by device: \(filterLabel)")
             }
@@ -228,7 +233,7 @@ struct HistoryView: View {
                         }
                         .tint(.orange)
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
                             Task { await appState.deleteEntry(item) }
                         } label: {
@@ -315,7 +320,7 @@ struct HistoryView: View {
             Button {
                 detailItem = item
             } label: {
-                Image(systemName: "info.circle")
+                Image(systemName: "chevron.right")
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
@@ -338,7 +343,7 @@ struct HistoryView: View {
         .accessibilityLabel(
             "\(item.entry.pinned ? "Pinned. " : "")\(item.entry.content)"
         )
-        .accessibilityHint("Tap to copy to this iPhone's clipboard. Info button shows source and date.")
+        .accessibilityHint("Tap to copy to this iPhone's clipboard. Chevron shows source and date.")
         .accessibilityAddTraits(.isButton)
     }
 }

@@ -20,7 +20,7 @@ struct ToastOverlay: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(
-                toast.isError ? Color.red.opacity(0.92) : Color.black.opacity(0.82),
+                toast.isError ? Color.red.opacity(0.94) : Color.green.opacity(0.94),
                 in: Capsule()
             )
             .shadow(color: .black.opacity(0.25), radius: 10, y: 4)

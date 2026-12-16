@@ -323,6 +323,18 @@ def get_entry(
     return entry
 
 
+@app.delete("/v1/entries", status_code=204)
+def clear_entries(
+    db: Session = Depends(get_db),
+    _auth: None = Depends(require_auth),
+):
+    """Delete every entry, pinned included (explicit clear action)."""
+    deleted = db.query(Entry).delete()
+    db.commit()
+    logger.info("entries cleared count=%d", deleted)
+    return Response(status_code=204)
+
+
 @app.patch("/v1/entries/{entry_id}", response_model=EntryOut)
 def patch_entry(
     entry_id: str,

@@ -276,6 +276,36 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Explicit clear: empties shared history on the server,
+    /// pinned entries included, then the local list.
+    func clearSharedHistory() async {
+        guard let service = historyService else {
+            reportError("Configure the server URL and token first.")
+            return
+        }
+        do {
+            try await service.clearHistory()
+            history = []
+            canLoadMore = false
+            lastError = nil
+            showToast("History cleared")
+        } catch let error as APIError {
+            reportError(error.userMessage)
+        } catch {
+            reportError(error.localizedDescription)
+        }
+    }
+
+    /// Explicit clear of this iPhone's own clipboard. Uploads
+    /// nothing; shared history is untouched.
+    func clearLocalClipboard() {
+        if pasteboard.clear() {
+            showToast("Clipboard cleared")
+        } else {
+            reportError("Could not clear the clipboard.")
+        }
+    }
+
     /// Explicit pin/unpin. Pinned entries sort to the top and are
     /// exempt from the server's retention pruning.
     func togglePinned(_ item: HistoryEntry) async {

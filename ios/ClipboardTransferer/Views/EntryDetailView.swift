@@ -58,16 +58,8 @@ struct EntryDetailView: View {
             }
             Section("Details") {
                 LabeledContent("From", value: current.deviceName ?? "Unknown device")
-                if current.entry.deviceId == appState.deviceID {
-                    LabeledContent("Origin", value: "This iPhone")
-                }
                 LabeledContent(
                     "Copied",
-                    value: current.entry.clientCreatedAt.formatted(date: .abbreviated, time: .standard)
-                )
-                LabeledContent("Pinned", value: current.entry.pinned ? "Yes" : "No")
-                LabeledContent(
-                    "Received by server",
                     value: current.entry.serverReceivedAt.formatted(date: .abbreviated, time: .standard)
                 )
             }

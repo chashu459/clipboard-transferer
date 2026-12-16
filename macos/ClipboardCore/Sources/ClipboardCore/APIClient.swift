@@ -138,6 +138,15 @@ public final class APIClient: Sendable {
         return try decode(Entry.self, from: data)
     }
 
+    /// `DELETE /v1/entries` — clears all history, pinned included.
+    public func clearEntries() async throws {
+        let request = try makeRequest(path: "v1/entries", method: "DELETE", authenticated: true)
+        let (data, response) = try await perform(request)
+        guard response.statusCode == 204 else {
+            throw mapError(status: response.statusCode, data: data)
+        }
+    }
+
     /// `DELETE /v1/entries/{id}` — 204 on success.
     /// (Lowercased id, as in `getEntry` — see the note there.)
     public func deleteEntry(id: UUID) async throws {

@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var deviceNameText = ""
     @State private var testResult: String?
     @State private var isTesting = false
+    @State private var confirmingClearHistory = false
 
     var body: some View {
         NavigationStack {
@@ -73,6 +74,24 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button(role: .destructive) {
+                        confirmingClearHistory = true
+                    } label: {
+                        Label("Clear Shared History", systemImage: "trash")
+                    }
+                    .disabled(!appState.isConfigured)
+                    Button(role: .destructive) {
+                        appState.clearLocalClipboard()
+                    } label: {
+                        Label("Clear This iPhone's Clipboard", systemImage: "eraser")
+                    }
+                } header: {
+                    Text("Clear")
+                } footer: {
+                    Text("Clearing shared history removes every entry for all devices, pinned included. Clearing this iPhone's clipboard only empties the local pasteboard.")
+                }
+
+                Section {
                     Button {
                         isTesting = true
                         testResult = nil
@@ -100,6 +119,16 @@ struct SettingsView: View {
                 } footer: {
                     Text(appState.connectionStatus)
                 }
+            }
+            .confirmationDialog(
+                "Clear all shared history, including pinned entries?",
+                isPresented: $confirmingClearHistory,
+                titleVisibility: .visible
+            ) {
+                Button("Clear History", role: .destructive) {
+                    Task { await appState.clearSharedHistory() }
+                }
+                Button("Cancel", role: .cancel) {}
             }
             .overlay(alignment: .bottom) {
                 ToastOverlay()
