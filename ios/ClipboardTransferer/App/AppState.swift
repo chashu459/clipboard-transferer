@@ -30,6 +30,18 @@ final class AppState: ObservableObject {
     @Published private(set) var settings: ClientSettings
     @Published private(set) var connectionStatus: String = "Not configured"
     @Published private(set) var history: [HistoryEntry] = []
+    /// All registered devices, for the history device filter.
+    @Published private(set) var devices: [Device] = []
+    /// Device filter for the history list; nil shows every device.
+    /// Filtering is client-side over the loaded pages (the backend
+    /// has no device filter parameter).
+    @Published var deviceFilter: UUID?
+
+    /// History after applying the device filter.
+    var filteredHistory: [HistoryEntry] {
+        guard let deviceFilter else { return history }
+        return history.filter { $0.entry.deviceId == deviceFilter }
+    }
     @Published private(set) var isLoadingHistory = false
     @Published private(set) var isLoadingMore = false
     @Published private(set) var canLoadMore = false
@@ -193,6 +205,7 @@ final class AppState: ObservableObject {
             if isRegistered {
                 connectionStatus = "Connected"
             }
+            await fetchDevices()
         } catch let error as APIError {
             lastError = error.userMessage
         } catch {
@@ -237,6 +250,11 @@ final class AppState: ObservableObject {
             let entry = try await service.push(text: text)
             lastError = nil
             statusMessage = "Pushed to shared history."
+            // Make sure the new entry is visible even if a device
+            // filter would hide it.
+            if let deviceFilter, deviceFilter != entry.deviceId {
+                self.deviceFilter = nil
+            }
             let row = HistoryEntry(entry: entry, deviceName: deviceDisplayName)
             history.removeAll { $0.id == entry.id }
             history.insert(row, at: 0)
@@ -305,6 +323,17 @@ final class AppState: ObservableObject {
                 return "Server error: \(detail ?? "unknown error")"
             }
             return "Server error (\(status)): \(detail ?? "no detail")"
+        }
+    }
+
+    /// Refreshes the device list behind the history filter. Failure
+    /// is non-fatal: history itself already loaded.
+    private func fetchDevices() async {
+        guard let api else { return }
+        if let fetched = try? await api.listDevices() {
+            devices = fetched.sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
         }
     }
 

@@ -129,13 +129,53 @@ struct HistoryView: View {
         return appState.isConfigured ? .orange : .gray
     }
 
+    /// Device filter menu: All devices, or one registered device.
+    private var deviceFilterMenu: some View {
+        Menu {
+            Button {
+                appState.deviceFilter = nil
+            } label: {
+                if appState.deviceFilter == nil {
+                    Label("All devices", systemImage: "checkmark")
+                } else {
+                    Text("All devices")
+                }
+            }
+            ForEach(appState.devices) { device in
+                Button {
+                    appState.deviceFilter = device.id
+                } label: {
+                    if appState.deviceFilter == device.id {
+                        Label(device.name, systemImage: "checkmark")
+                    } else {
+                        Text(device.name)
+                    }
+                }
+            }
+        } label: {
+            Label(filterLabel, systemImage: "line.3.horizontal.decrease.circle")
+                .font(.callout)
+        }
+        .accessibilityLabel("Filter history by device: \(filterLabel)")
+    }
+
+    private var filterLabel: String {
+        guard let filter = appState.deviceFilter,
+              let device = appState.devices.first(where: { $0.id == filter })
+        else { return "All devices" }
+        return device.name
+    }
+
     @ViewBuilder
     private var historySection: some View {
-        Section("Shared history") {
-            if appState.history.isEmpty {
+        Section {
+            if !appState.devices.isEmpty {
+                deviceFilterMenu
+            }
+            if appState.filteredHistory.isEmpty {
                 emptyState
             } else {
-                ForEach(appState.history) { item in
+                ForEach(appState.filteredHistory) { item in
                     NavigationLink {
                         EntryDetailView(item: item)
                             .environmentObject(appState)
@@ -180,6 +220,15 @@ struct HistoryView: View {
                 Button("Open Settings") {
                     showingSettings = true
                 }
+            }
+            .padding(.vertical, 4)
+        } else if appState.deviceFilter != nil && !appState.history.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("No clips from this device")
+                    .font(.headline)
+                Text("Nothing from \(filterLabel) in the loaded history. Load more, or switch the filter back to All devices.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
             .padding(.vertical, 4)
         } else {
