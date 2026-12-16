@@ -12,11 +12,15 @@ contract.
 Sync is asymmetric, as everywhere in this project:
 
 - **Push is explicit.** The clipboard is read only when you tap the
-  Paste control on the main screen. Nothing is monitored, polled, or
-  uploaded automatically — opening the app uploads nothing.
+  Paste button on the main screen. Nothing is monitored, polled, or
+  uploaded automatically — opening the app uploads nothing. The
+  Share Extension and the Push Text shortcut likewise upload only
+  what you explicitly hand them.
 - **Copy is explicit.** History refresh never touches the clipboard.
   The only way a remote clip reaches this iPhone's clipboard is the
   Copy button in an entry's detail view, and copying never re-uploads.
+  The Latest Clip shortcut returns text as a value; it never writes
+  the clipboard.
 
 > **Note: these sources were written on a Linux VM, where iOS code
 > cannot be compiled.** The shared core is compiled and unit-tested
@@ -39,23 +43,39 @@ ios/
                                     client when URL/token changes.
     Views/
       HistoryView.swift             Main screen: connection status, Push
-                                    Clipboard (paste control), shared
-                                    history list, pull-to-refresh,
-                                    Load more, Settings sheet.
+                                    Clipboard (paste button), shared
+                                    history list + device filter,
+                                    pull-to-refresh, Load more,
+                                    Settings sheet.
       EntryDetailView.swift         Full text, metadata, explicit Copy.
       SettingsView.swift            Server URL, secure token field,
                                     device name, Test Connection.
-      PastePushButton.swift         UIPasteControl wrapper (see
+      PastePushButton.swift         SwiftUI PasteButton (see
                                     "Clipboard permissions" below).
-    Platform/
-      Adapters.swift                Apple-only adapters: UIPasteboard,
-                                    Keychain token store, UserDefaults
-                                    settings/identity stores.
+    AppIntents/
+      ClipboardIntents.swift        Push Text + Latest Clip App
+                                    Intents and their App Shortcuts.
+  Shared/                           Member of BOTH the app target and
+                                    the Share Extension target.
+    Adapters.swift                  Apple-only adapters: UIPasteboard,
+                                    Keychain token store, App Group
+                                    UserDefaults settings/identity
+                                    stores (+ one-time migration).
+    SharedClient.swift              One-shot client for the extension
+                                    and intents: builds the API client
+                                    from shared config, registers as
+                                    this iPhone, pushes/fetches.
+  ShareExtension/
+    ShareViewController.swift       Extension entry point + share model:
+                                    extracts text/URL, explicit Push.
+    ShareView.swift                 Share sheet UI: preview, Push,
+                                    progress, success/error.
 ```
 
-No third-party dependencies — Foundation / SwiftUI / UIKit / Security
-only. No `.xcodeproj` is committed for iOS; you create it in Xcode
-once (recipe below) and it stays on your Mac.
+No third-party dependencies — Foundation / SwiftUI / UIKit /
+AppIntents / Security only. No `.xcodeproj` is committed for iOS;
+you create it (and the Share Extension target) in Xcode once
+(recipes below) and it stays on your Mac.
 
 ## Create the Xcode project (one time)
 
@@ -71,10 +91,12 @@ once (recipe below) and it stays on your Mac.
    (`ClipboardTransfererApp.swift` and `ContentView.swift` in the
    navigator — Move to Trash). The real ones are in `App/` and
    `Views/`; keeping the template's would duplicate `@main`.
-3. **Drag the source folders in:** drag `App`, `Views`, and `Platform`
-   from Finder into the Xcode navigator under the
-   `ClipboardTransferer` group. Choose **Create groups** and make
-   sure the `ClipboardTransferer` target is ticked.
+3. **Drag the source folders in:** drag `App`, `Views`, and
+   `AppIntents` from `ios/ClipboardTransferer/`, plus `ios/Shared`,
+   from Finder into the Xcode navigator. Choose **Create groups**
+   and make sure the `ClipboardTransferer` target is ticked for all
+   of them. (`Shared` joins the Share Extension target too, later —
+   see "Add the Share Extension target".)
 4. **Add the shared package:** File → Add Package Dependencies →
    **Add Local…** → select `macos/ClipboardCore` in this repo. Then
    in the target's **General → Frameworks, Libraries, and Embedded
@@ -88,8 +110,9 @@ once (recipe below) and it stays on your Mac.
    identity, and the Keychain token (see "Free-account signing").
 7. **Signing:** target → Signing & Capabilities → tick
    **Automatically manage signing**, Team → your **Personal Team**
-   (free Apple ID). No paid entitlements are needed; no App Sandbox
-   or capability setup is required for Keychain/network on iOS.
+   (free Apple ID). No paid entitlements are needed. The App Groups
+   and Keychain Sharing capabilities are added with the Share
+   Extension (below); the app alone works without them.
 8. Connect the iPhone, select it as the run destination, press
    **⌘R**. First install: on the iPhone, trust the developer profile
    under **Settings → General → VPN & Device Management** if iOS
@@ -134,6 +157,13 @@ the iPhone — the server is only reachable over the tailnet.
    Keychain, excluded from backups, and unable to migrate to another
    device). It is never written to UserDefaults, a file, or a log,
    and never shown again after saving.
+
+   **Token re-paste after adding the Share Extension:** enabling
+   Keychain Sharing changes which Keychain access group is the
+   default, and a token saved before that may become invisible to
+   the app (it will look unconfigured). Paste the token once more
+   and press Save Token — that stores it in the shared group both
+   the app and the extension read. One-time only.
 3. Press **Test Connection** — it checks `GET /health`, then an
    authenticated request, and reports in plain words: unreachable,
    TLS/certificate failure, token rejected (401), or OK.
@@ -171,34 +201,156 @@ same UUID. No hardware identifiers are used.
 - **Status line:** connection state (Not configured / Configured /
   Connected / Connection failed) plus this device's name.
 
+## Updating an existing checkout (adapters moved)
+
+`Adapters.swift` moved from `ios/ClipboardTransferer/Platform/` to
+`ios/Shared/` so the extension can compile the same file. After
+pulling, verify and tidy up:
+
+```bash
+git pull
+ls ios/Shared ios/ShareExtension   # Adapters.swift, SharedClient.swift, …
+```
+
+In Xcode, if the old `Platform` group shows red (missing file),
+delete that group reference. Then drag `ios/Shared` into the
+navigator with the `ClipboardTransferer` target ticked (it joins
+the extension target in step 5 below). Build the app once before
+creating the extension target — it should behave exactly as before,
+with your existing URL/identity migrated into the App Group suite
+once the capability is enabled.
+
+## Add the Share Extension target (one time)
+
+This makes Clipboard Transferer appear in the iOS share sheet, so
+you can share text or a link from Safari/Notes/anywhere straight
+into shared history. The extension reads the same configuration as
+the app via an App Group (settings + device identity) and a shared
+Keychain access group (token), and pushes as this same iPhone.
+
+1. **Create the target:** File → New → Target → **Share Extension**.
+   - Product Name: `ShareExtension`
+   - Embed in Application: `ClipboardTransferer`
+   - If Xcode offers to activate the scheme, either choice is fine;
+     run the app scheme for normal use.
+2. **Bundle identifier:** select the new `ShareExtension` target →
+   General → Bundle Identifier →
+   `com.jiashuwangpersonalteam.ClipboardTransferer.ShareExtension`.
+   Deployment target iOS 17.0, signing: Automatically manage
+   signing + your Personal Team, same as the app.
+3. **Delete the template sources:** Xcode generates a
+   `ShareViewController.swift` and `MainInterface.storyboard` in a
+   `ShareExtension` group. Delete both (Move to Trash) — the real
+   sources are in `ios/ShareExtension/`.
+4. **Drag the real sources in:** drag `ios/ShareExtension` from
+   Finder into the navigator. Create groups; tick **only** the
+   `ShareExtension` target.
+5. **Share the shared code:** select the `Shared` group (or its two
+   files) in the navigator and, in the File Inspector's Target
+   Membership, tick **both** `ClipboardTransferer` and
+   `ShareExtension`. This is the step that's easy to miss — without
+   it the extension won't compile (`SharedClient` not found).
+6. **Add the package to the extension:** select the `ShareExtension`
+   target → General → Frameworks, Libraries, and Embedded Content →
+   **+** → `ClipboardCore` (the local package already added for the
+   app).
+7. **Point the extension at the code, not a storyboard:** select
+   the `ShareExtension` target → Info tab → expand
+   `NSExtension` → set `NSExtensionPrincipalClass` to
+   `$(PRODUCT_MODULE_NAME).ShareViewController`, and delete the
+   `NSExtensionMainStoryboard` entry if present.
+8. **Activation rules** (same Info tab, inside `NSExtension` →
+   `NSExtensionAttributes` → `NSExtensionActivationRule`): replace
+   whatever the template generated with a dictionary containing
+   exactly:
+   - `NSExtensionActivationSupportsText` = `YES` (Boolean)
+   - `NSExtensionActivationSupportsWebURLWithMaxCount` = `1` (Number)
+
+   That offers the extension for text and single-URL shares only.
+9. **App Groups capability, both targets:** for the app target
+   *and* the extension target: Signing & Capabilities → **+ Capability**
+   → **App Groups** → **+** → add
+   `group.com.jiashuwangpersonalteam.ClipboardTransferer` and make
+   sure it's ticked on both. (This exact string is the
+   `SharedStorage.appGroupID` constant in `ios/Shared/Adapters.swift`.)
+10. **Keychain Sharing capability, both targets:** Signing &
+    Capabilities → **+ Capability** → **Keychain Sharing**. Leave
+    the default access group Xcode creates; it must be the same
+    group on both targets. No group string is hardcoded in code —
+    both processes use their first entitled group.
+11. **Build and run the app once** (⌘R, app scheme) before using
+    the share sheet. That first run migrates your existing server
+    URL + device identity into the App Group. If Settings then
+    shows the token as missing, paste it once more and Save Token —
+    see the token note under "Configure" — that saves it into the
+    shared Keychain group the extension can read.
+
+Then, in any app: Share → **Clipboard Transferer** → preview →
+**Push**. Success dismisses the sheet; errors (Tailscale off, token
+rejected, …) show in plain words with a Try Again button. Opening
+the sheet uploads nothing; Cancel uploads nothing. If the app was
+never configured, the sheet says to open the app and set up
+Settings first.
+
+Free-account note: the extension is signed with the same expiring
+profile as the app — the weekly ⌘R reinstall refreshes both. If
+the share target vanishes after ~a week, that's the expiry, not a
+bug.
+
+## App Shortcuts (Push Text / Latest Clip)
+
+No extra target: the intents live in the app
+(`ios/ClipboardTransferer/AppIntents/`). Once the app has run on
+the phone, two actions appear in the Shortcuts app, Spotlight,
+Siri, and the Action button picker:
+
+- **Push Text** — "Push text to Clipboard Transferer". Takes the
+  text as a parameter (a Shortcuts workflow can feed it clipboard
+  contents, a variable, dictated text, …) and uploads it as this
+  iPhone. It deliberately does not read the clipboard itself, so
+  no paste-permission prompt.
+- **Latest Clip** — "Latest clip from Clipboard Transferer".
+  Returns the newest shared entry's text as the result value (for
+  chaining in workflows) and shows it in the dialog. It never
+  writes your clipboard — copying remains the explicit Copy button
+  in the app.
+
+Both need the app configured (URL + token) and Tailscale connected;
+otherwise they fail with a plain-words message instead of opening
+the app.
+
 ## Clipboard permissions (why the button says "Paste")
 
 Since iOS 16, an app that directly reads `UIPasteboard` content
 copied in another app can trigger the system "Allow Paste"
-permission prompt. `UIPasteControl` is Apple's prompt-free
-alternative: the tap itself is your explicit consent, and the system
-hands the app the clipboard's item providers. That's why Push is a
-system Paste control rather than a custom button — its label is
-fixed by iOS. The app never reads the clipboard at launch, on
-refresh, or in the background, so no paste prompts should appear in
-normal use. Writing to the clipboard (Copy) needs no permission.
+permission prompt. SwiftUI's `PasteButton` (the system paste
+control) is Apple's prompt-free alternative: the tap itself is your
+explicit consent, and the system hands the app the clipboard text.
+That's why Push is a system Paste button rather than a custom
+button — its label is fixed by iOS. The app never reads the
+clipboard at launch, on refresh, or in the background, so no paste
+prompts should appear in normal use. Writing to the clipboard
+(Copy) needs no permission. The share extension and shortcuts
+never touch the clipboard at all.
 
-One consequence: Push can only send what the paste control delivers
+One consequence: Push can only send what the paste button delivers
 — plain text. Images, files, and rich content are not shared
 (plain-text-only is a project-wide limitation).
 
-## Limitations (M4)
+## Limitations
 
-- Plain text only.
+- Plain text only. The share extension accepts text and single web
+  URLs (uploaded as the URL string); images/files are not offered.
 - No offline cache, no persistent retry queue, no background sync —
   a failed push shows an error and you push again (M3, deferred).
-- No Share Sheet extension, widget, or Shortcuts integration (M5,
-  deferred). Push requires opening the app.
+- No widget (M5, deferred). Push from the clipboard requires
+  opening the app; sharing and the Push Text shortcut don't.
 - History is fetched fresh from the server; with Tailscale off or
   the NAS unreachable, the list shows an error instead of stale data.
 - No token-rotation UI — paste a new token in Settings if the server
   token is rotated.
-- Free-account installs expire every 7 days (see above).
+- Free-account installs expire every 7 days, share extension
+  included (see above).
 
 ## Troubleshooting
 
@@ -213,3 +365,8 @@ One consequence: Push can only send what the paste control delivers
 | Xcode: signing error | Select your Personal Team in Signing & Capabilities; keep bundle ID `com.jiashuwangpersonalteam.ClipboardTransferer`. |
 | Xcode: package resolution error | Re-add the local package `macos/ClipboardCore` (File → Add Package Dependencies → Add Local…). |
 | Duplicate `@main` error | The Xcode template `ClipboardTransfererApp.swift`/`ContentView.swift` weren't deleted (step 2). |
+| Extension: `SharedClient` / `SharedStorage` not found | `ios/Shared` isn't a member of the ShareExtension target (extension recipe step 5). |
+| Extension: `ClipboardCore` not found | Package not added to the ShareExtension target (extension recipe step 6). |
+| Share sheet says "isn't set up yet" | Open the app once after updating (migrates config into the App Group); re-paste the token if Settings shows it missing. |
+| App missing from share sheet | Activation rule keys wrong, or the 7-day profile expired — check recipe step 8, then reinstall (⌘R). |
+| Shortcuts actions missing | Run the app once on the phone so iOS registers the App Shortcuts. |
