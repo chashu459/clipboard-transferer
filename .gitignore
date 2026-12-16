@@ -10,3 +10,6 @@ __pycache__/
 xcuserdata/
 DerivedData/
 .DS_Store
+
+
+test_backend.sh
