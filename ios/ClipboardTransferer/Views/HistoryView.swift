@@ -317,18 +317,13 @@ struct HistoryView: View {
                     .foregroundStyle(.green)
                     .accessibilityHidden(true)
             }
-            Button {
-                detailItem = item
-            } label: {
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Entry details")
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
         .onTapGesture {
+            detailItem = item
+        }
+        .onLongPressGesture(minimumDuration: 0.4) {
             if appState.copyRemoteEntry(item.entry) {
                 copiedID = item.id
                 copiedResetTask?.cancel()
@@ -339,11 +334,15 @@ struct HistoryView: View {
                 }
             }
         }
+        .sensoryFeedback(.success, trigger: copiedID) { _, newValue in newValue == item.id }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "\(item.entry.pinned ? "Pinned. " : "")\(item.entry.content)"
         )
-        .accessibilityHint("Tap to copy to this iPhone's clipboard. Chevron shows source and date.")
+        .accessibilityHint("Tap for details. Long press to copy to this iPhone's clipboard.")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Copy") {
+            _ = appState.copyRemoteEntry(item.entry)
+        }
     }
 }
