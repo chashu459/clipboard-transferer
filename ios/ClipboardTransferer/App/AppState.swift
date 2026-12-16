@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import SwiftUI
 import ClipboardCore
 
 /// UI state for the iOS app. Main-actor isolated; all network work
@@ -30,14 +31,49 @@ final class AppState: ObservableObject {
     @Published private(set) var settings: ClientSettings
     @Published private(set) var connectionStatus: String = "Not configured"
     @Published private(set) var history: [HistoryEntry] = []
+    /// All registered devices, for the history device filter.
+    @Published private(set) var devices: [Device] = []
+    /// Device filter for the history list; nil shows every device.
+    /// Filtering is client-side over the loaded pages.
+    @Published var deviceFilter: UUID?
     @Published private(set) var isLoadingHistory = false
     @Published private(set) var isLoadingMore = false
     @Published private(set) var canLoadMore = false
     @Published private(set) var isPushing = false
     @Published private(set) var lastError: String?
-    /// Transient confirmation for the last explicit action
-    /// ("Pushed…", "Copied…"). Contains no clipboard content.
-    @Published private(set) var statusMessage: String?
+    /// Transient toast for the last explicit action ("Copied",
+    /// "Token saved", errors). Auto-clears; contains no clipboard
+    /// content.
+    @Published private(set) var toast: Toast?
+
+    struct Toast: Equatable, Identifiable {
+        let id = UUID()
+        var message: String
+        var isError: Bool
+    }
+
+    private var toastTask: Task<Void, Never>?
+
+    func showToast(_ message: String, isError: Bool = false) {
+        toastTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            toast = Toast(message: message, isError: isError)
+        }
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.2)) {
+                toast = nil
+            }
+        }
+    }
+
+    /// Records an error for the history screen and surfaces it as a
+    /// toast wherever the user currently is.
+    private func reportError(_ message: String) {
+        lastError = message
+        showToast(message, isError: true)
+    }
     /// True when both a valid https server URL and a token are configured.
     @Published private(set) var isConfigured = false
     @Published private(set) var hasToken = false
@@ -111,18 +147,17 @@ final class AppState: ObservableObject {
         settingsStore.save(settings)
         if settings.serverBaseURL.isEmpty {
             lastError = nil
-            statusMessage = "Server URL cleared."
+            showToast("Server URL cleared")
             rebuildClient()
             return
         }
         guard settings.normalizedBaseURL() != nil else {
-            lastError = "That server URL doesn't look valid. Use an https URL with a host, e.g. https://nas.<tailnet>.ts.net"
-            statusMessage = nil
+            reportError("That server URL doesn't look valid. Use an https URL with a host, e.g. https://nas.<tailnet>.ts.net")
             rebuildClient()
             return
         }
         lastError = nil
-        statusMessage = "Server URL saved."
+        showToast("Server URL saved")
         await reconnect()
     }
 
@@ -131,17 +166,17 @@ final class AppState: ObservableObject {
     func saveToken(_ token: String) async {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            lastError = "The token is empty — paste the API token and try again."
+            reportError("The token is empty — paste the API token and try again.")
             return
         }
         do {
             try tokenStore.saveToken(trimmed)
             hasToken = true
             lastError = nil
-            statusMessage = "Token saved to the Keychain."
+            showToast("Token saved")
             await reconnect()
         } catch {
-            lastError = "Could not save the token in the Keychain."
+            reportError("Could not save the token in the Keychain.")
         }
     }
 
@@ -152,11 +187,11 @@ final class AppState: ObservableObject {
     func renameDevice(to name: String) async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            lastError = "Device name is empty."
+            reportError("Device name is empty.")
             return
         }
         guard let manager = identityManager else {
-            lastError = "Configure the server URL and token first."
+            reportError("Configure the server URL and token first.")
             return
         }
         do {
@@ -165,11 +200,11 @@ final class AppState: ObservableObject {
             settings.deviceName = trimmed
             settingsStore.save(settings)
             lastError = nil
-            statusMessage = "Device renamed to \(device.name)."
+            showToast("Name saved")
         } catch let error as APIError {
-            lastError = error.userMessage
+            reportError(error.userMessage)
         } catch {
-            lastError = error.localizedDescription
+            reportError(error.localizedDescription)
         }
     }
 
@@ -180,7 +215,7 @@ final class AppState: ObservableObject {
     /// from the Refresh button — never on a timer.
     func refreshHistory() async {
         guard let service = historyService else {
-            lastError = "Configure the server URL and token first."
+            reportError("Configure the server URL and token first.")
             return
         }
         isLoadingHistory = true
@@ -193,10 +228,11 @@ final class AppState: ObservableObject {
             if isRegistered {
                 connectionStatus = "Connected"
             }
+            await fetchDevices()
         } catch let error as APIError {
-            lastError = error.userMessage
+            reportError(error.userMessage)
         } catch {
-            lastError = error.localizedDescription
+            reportError(error.localizedDescription)
         }
     }
 
@@ -214,9 +250,9 @@ final class AppState: ObservableObject {
             canLoadMore = page.count == pageSize
             lastError = nil
         } catch let error as APIError {
-            lastError = error.userMessage
+            reportError(error.userMessage)
         } catch {
-            lastError = error.localizedDescription
+            reportError(error.localizedDescription)
         }
     }
 
@@ -225,18 +261,18 @@ final class AppState: ObservableObject {
     /// triggers this is the confirmation.
     func deleteEntry(_ item: HistoryEntry) async {
         guard let service = historyService else {
-            lastError = "Configure the server URL and token first."
+            reportError("Configure the server URL and token first.")
             return
         }
         do {
             try await service.deleteEntry(id: item.id)
             history.removeAll { $0.id == item.id }
             lastError = nil
-            statusMessage = "Deleted from shared history."
+            showToast("Deleted")
         } catch let error as APIError {
-            lastError = error.userMessage
+            reportError(error.userMessage)
         } catch {
-            lastError = error.localizedDescription
+            reportError(error.localizedDescription)
         }
     }
 
@@ -244,7 +280,7 @@ final class AppState: ObservableObject {
     /// exempt from the server's retention pruning.
     func togglePinned(_ item: HistoryEntry) async {
         guard let service = historyService else {
-            lastError = "Configure the server URL and token first."
+            reportError("Configure the server URL and token first.")
             return
         }
         do {
@@ -256,13 +292,11 @@ final class AppState: ObservableObject {
                 history = HistoryService.sortedForDisplay(history)
             }
             lastError = nil
-            statusMessage = updated.pinned
-                ? "Pinned — stays on top and won't be pruned."
-                : "Unpinned."
+            showToast(updated.pinned ? "Pinned" : "Unpinned")
         } catch let error as APIError {
-            lastError = error.userMessage
+            reportError(error.userMessage)
         } catch {
-            lastError = error.localizedDescription
+            reportError(error.localizedDescription)
         }
     }
 
@@ -274,7 +308,7 @@ final class AppState: ObservableObject {
     /// of history immediately.
     func push(text: String) async {
         guard let service = manualService else {
-            lastError = "This iPhone isn't registered yet — check Settings and try again."
+            reportError("This iPhone isn't registered yet — check Settings and try again.")
             return
         }
         isPushing = true
@@ -282,25 +316,28 @@ final class AppState: ObservableObject {
         do {
             let entry = try await service.push(text: text)
             lastError = nil
-            statusMessage = "Pushed to shared history."
+            showToast("Pushed")
+            if let deviceFilter, deviceFilter != entry.deviceId {
+                self.deviceFilter = nil
+            }
             let row = HistoryEntry(entry: entry, deviceName: deviceDisplayName)
             history.removeAll { $0.id == entry.id }
             history.append(row)
             // Pinned entries stay above the new (unpinned) push.
             history = HistoryService.sortedForDisplay(history)
         } catch ManualClipboardError.emptyClipboard {
-            lastError = "The clipboard has no plain text to push."
+            reportError("The clipboard has no plain text to push.")
         } catch let error as APIError {
-            lastError = error.userMessage
+            reportError(error.userMessage)
         } catch {
-            lastError = error.localizedDescription
+            reportError(error.localizedDescription)
         }
     }
 
     /// The paste control delivered no usable plain text (empty
     /// clipboard, image/files only, or the content went away).
     func pushFoundNoText() {
-        lastError = "The clipboard has no plain text to push."
+        reportError("The clipboard has no plain text to push.")
     }
 
     /// Explicit per-entry Copy: the ONLY place remote content is
@@ -309,16 +346,16 @@ final class AppState: ObservableObject {
     @discardableResult
     func copyRemoteEntry(_ entry: Entry) -> Bool {
         guard let service = manualService else {
-            lastError = "This iPhone isn't registered yet — check Settings and try again."
+            reportError("This iPhone isn't registered yet — check Settings and try again.")
             return false
         }
         do {
             try service.copyRemoteEntry(entry)
             lastError = nil
-            statusMessage = "Copied to this iPhone's clipboard."
+            showToast("Copied")
             return true
         } catch {
-            lastError = "Could not write to the clipboard."
+            reportError("Could not write to the clipboard.")
             return false
         }
     }
@@ -357,6 +394,17 @@ final class AppState: ObservableObject {
     }
 
     // MARK: - Private plumbing
+
+    /// Refreshes the device list behind the history filter. Failure
+    /// is non-fatal: history itself already loaded.
+    private func fetchDevices() async {
+        guard let api else { return }
+        if let fetched = try? await api.listDevices() {
+            devices = fetched.sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+        }
+    }
 
     /// Rebuilds the client after a settings change and, when fully
     /// configured, re-registers and refreshes history.
@@ -436,10 +484,10 @@ final class AppState: ObservableObject {
             lastError = nil
             connectionStatus = "Connected"
         } catch let error as APIError {
-            lastError = error.userMessage
+            reportError(error.userMessage)
             connectionStatus = "Connection failed"
         } catch {
-            lastError = error.localizedDescription
+            reportError(error.localizedDescription)
             connectionStatus = "Connection failed"
         }
     }

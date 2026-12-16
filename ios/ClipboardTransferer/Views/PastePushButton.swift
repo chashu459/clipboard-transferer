@@ -21,6 +21,8 @@ import SwiftUI
 /// anything else (empty clipboard, image, files) reports through
 /// `onNoText` and uploads nothing.
 struct PastePushButton: View {
+    /// Icon-only rendering for toolbar placement.
+    var iconOnly = false
     /// Called with the clipboard's plain text.
     var onText: (String) -> Void
     /// Called when no plain text was delivered.
@@ -35,6 +37,7 @@ struct PastePushButton: View {
             }
         }
         .buttonBorderShape(.capsule)
+        .labelStyle(iconOnly ? .iconOnly : .titleAndIcon)
         .accessibilityLabel("Push clipboard")
         .accessibilityHint("Uploads the current clipboard text to shared history")
     }
