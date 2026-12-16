@@ -17,30 +17,21 @@
     },
   ],
   "files": [
-    { "path": "ClipboardControlsExtension.entitlements" },
     {
       "kind": "group",
       "path": "Shared",
       "children": [
         {
-          "path": "ControlIntents.swift",
-          "target-membership": [
-            "ClipboardTransferer/compile-sources",
-            "ClipboardControlsExtension/compile-sources",
-          ],
-        }, {
           "path": "Adapters.swift",
           "target-membership": [
             "ClipboardTransferer/compile-sources",
             "ShareExtension/compile-sources",
-            "ClipboardControlsExtension/compile-sources",
           ],
         }, {
           "path": "SharedClient.swift",
           "target-membership": [
             "ClipboardTransferer/compile-sources",
             "ShareExtension/compile-sources",
-            "ClipboardControlsExtension/compile-sources",
           ],
         },
       ],
@@ -61,25 +52,11 @@
         },
       ],
     }, {
-      "kind": "folder",
-      "path": "ClipboardControls",
-      "target-membership": [
-        "ClipboardControlsExtension",
-      ],
-      "membership-exceptions": [
-        {
-          "target": "ClipboardControlsExtension",
-          "exclusions": [
-            "Info.plist",
-          ],
-        },
-      ],
-    }, {
       "kind": "group",
       "name": "Frameworks",
       "children": [
-        { "path": "<SDK>/System/Library/Frameworks/WidgetKit.framework", "target-membership": [ "ClipboardControlsExtension/frameworks" ] },
-        { "path": "<SDK>/System/Library/Frameworks/SwiftUI.framework", "target-membership": [ "ClipboardControlsExtension/frameworks" ] },
+        { "path": "<SDK>/System/Library/Frameworks/WidgetKit.framework" },
+        { "path": "<SDK>/System/Library/Frameworks/SwiftUI.framework" },
       ],
     }, {
       "kind": "group",
@@ -87,7 +64,6 @@
       "children": [
         { "path": "<PRODUCTS>/ClipboardTransferer.app", "id": "000000000000000000000120", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/ShareExtension.appex", "id": "114F839430D2A1E90001DD17", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "ClipboardTransferer/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
-        { "path": "<PRODUCTS>/ClipboardControlsExtension.appex", "id": "1197F98B30D304C50011A9A6", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "ClipboardTransferer/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
       ],
     },
   ],
@@ -99,7 +75,6 @@
       "product-type": "application",
       "dependencies": [
         "ShareExtension",
-        "ClipboardControlsExtension",
       ],
       "build-phases": [
         "compile-sources",
@@ -188,53 +163,6 @@
         ],
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.jiashuwangpersonalteam.ClipboardTransferer.ShareExtension",
-        "PRODUCT_NAME": "$(TARGET_NAME)",
-        "REGISTER_APP_GROUPS": "YES",
-        "SDKROOT": "iphoneos",
-        "SKIP_INSTALL": "YES",
-        "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
-        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
-        "SWIFT_EMIT_LOC_STRINGS": "YES",
-        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
-        "SWIFT_VERSION": "5.0",
-        "TARGETED_DEVICE_FAMILY": "1,2",
-        "VALIDATE_PRODUCT[config=Release]": "YES",
-      },
-    }, {
-      "name": "ClipboardControlsExtension",
-      "id": "1197F98A30D304C50011A9A6",
-      "product": "Products/ClipboardControlsExtension.appex",
-      "product-type": "app-extension",
-      "build-phases": [
-        "compile-sources",
-        "frameworks",
-        "resources",
-      ],
-      "package-product-members": [
-        {
-          "package": "ClipboardCore",
-          "product-name": "ClipboardCore",
-          "build-phase": { "build-phase": "frameworks" },
-        },
-      ],
-      "build-settings": {
-        "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
-        "ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME": "WidgetBackground",
-        "CODE_SIGN_ENTITLEMENTS": "ClipboardControlsExtension.entitlements",
-        "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "1",
-        "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_FILE": "ClipboardControls/Info.plist",
-        "INFOPLIST_KEY_CFBundleDisplayName": "ClipboardControls",
-        "INFOPLIST_KEY_NSHumanReadableCopyright": "",
-        "IPHONEOS_DEPLOYMENT_TARGET": "18.6",
-        "LD_RUNPATH_SEARCH_PATHS": [
-          "$(inherited)",
-          "@executable_path/Frameworks",
-          "@executable_path/../../Frameworks",
-        ],
-        "MARKETING_VERSION": "1.0",
-        "PRODUCT_BUNDLE_IDENTIFIER": "com.jiashuwangpersonalteam.ClipboardTransferer.ClipboardControls",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "REGISTER_APP_GROUPS": "YES",
         "SDKROOT": "iphoneos",
