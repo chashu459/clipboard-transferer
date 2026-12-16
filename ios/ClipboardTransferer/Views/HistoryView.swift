@@ -310,6 +310,7 @@ struct HistoryView: View {
                     .accessibilityHidden(true)
             }
             Text(item.entry.content)
+                .font(.callout)
                 .lineLimit(2)
             Spacer()
             if copiedID == item.id {
@@ -318,12 +319,12 @@ struct HistoryView: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 2)
         .contentShape(Rectangle())
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
         .onTapGesture {
             detailItem = item
         }
-        .onLongPressGesture(minimumDuration: 0.4) {
+        .onLongPressGesture(minimumDuration: 0.3) {
             if appState.copyRemoteEntry(item.entry) {
                 copiedID = item.id
                 copiedResetTask?.cancel()
