@@ -102,6 +102,7 @@ development only, never on the NAS.
 | GET | `/v1/devices` | List registered devices |
 | POST | `/v1/devices` | Register / re-register `{id, name, platform}`; 201 new, 200 existing |
 | GET | `/v1/entries?limit=50&offset=0` | Pinned first, then newest-first; limit 1–100, default 50 |
+| POST | `/v1/entries` | Consecutive duplicate of newest entry returns it (200) instead of inserting |
 | POST | `/v1/entries` | `{id, device_id, content, client_created_at}`; repeated UUID with identical device/content/timestamp returns the existing entry (200), no duplicate; same UUID with different device, content, or timestamp → 409; unknown `device_id` → 400; oversize content → 413 |
 | GET | `/v1/entries/{id}` | 404 if missing |
 | PATCH | `/v1/entries/{id}` | `{"pinned": true/false}`; returns the updated entry, 404 if missing |

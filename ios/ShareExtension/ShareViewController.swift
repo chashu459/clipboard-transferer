@@ -4,7 +4,6 @@ import UIKit
 import UniformTypeIdentifiers
 import ClipboardCore
 
-
 /// Share Extension entry point: share plain text or a web URL from
 /// any app straight into shared clipboard history.
 ///
@@ -63,6 +62,7 @@ final class ShareModel: ObservableObject {
         case unavailable(message: String)
         case pushing(text: String)
         case pushed
+        case alreadyInHistory
         case failed(message: String, text: String)
     }
 
@@ -110,8 +110,8 @@ final class ShareModel: ObservableObject {
         phase = .pushing(text: text)
         Task {
             do {
-                try await SharedClient.push(text: text)
-                phase = .pushed
+                let result = try await SharedClient.push(text: text)
+                phase = result.isDuplicate ? .alreadyInHistory : .pushed
                 // Brief confirmation, then dismiss the sheet.
                 try? await Task.sleep(for: .milliseconds(700))
                 onFinish?()

@@ -344,13 +344,18 @@ final class AppState: ObservableObject {
         isPushing = true
         defer { isPushing = false }
         do {
-            let entry = try await service.push(text: text)
+            let result = try await service.push(text: text)
+            let entry = result.entry
             lastError = nil
-            showToast("Pushed")
+            showToast(result.isDuplicate ? "Already in history" : "Pushed")
             if let deviceFilter, deviceFilter != entry.deviceId {
                 self.deviceFilter = nil
             }
-            let row = HistoryEntry(entry: entry, deviceName: deviceDisplayName)
+            let existingName = history.first { $0.id == entry.id }?.deviceName
+            let resolvedName = existingName
+                ?? devices.first { $0.id == entry.deviceId }?.name
+                ?? (entry.deviceId == deviceID ? deviceDisplayName : nil)
+            let row = HistoryEntry(entry: entry, deviceName: resolvedName)
             history.removeAll { $0.id == entry.id }
             history.append(row)
             // Pinned entries stay above the new (unpinned) push.

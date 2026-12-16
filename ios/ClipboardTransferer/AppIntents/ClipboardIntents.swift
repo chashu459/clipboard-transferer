@@ -31,12 +31,17 @@ struct PushTextIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        let result: PushResult
         do {
-            try await SharedClient.push(text: text)
+            result = try await SharedClient.push(text: text)
         } catch {
             throw ClipboardIntentError(message: Self.message(for: error))
         }
-        return .result(dialog: "Pushed to shared history.")
+        return .result(
+            dialog: result.isDuplicate
+                ? "Already the newest entry in shared history."
+                : "Pushed to shared history."
+        )
     }
 
     private static func message(for error: Error) -> String {

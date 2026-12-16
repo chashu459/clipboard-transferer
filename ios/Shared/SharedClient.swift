@@ -41,7 +41,7 @@ enum SharedClient {
     /// unconfigured, `ManualClipboardError.emptyClipboard` for empty
     /// text, or `APIError` for server/transport failures.
     @discardableResult
-    static func push(text: String) async throws -> Entry {
+    static func push(text: String) async throws -> PushResult {
         let api = try makeAPI()
         let settings = UserDefaultsSettingsStore().load() ?? ClientSettings()
         let identity = DeviceIdentityManager(
@@ -52,6 +52,9 @@ enum SharedClient {
         // Same default-name rule as the app: the Settings override if
         // set, else the device's local name. When the app has already
         // registered, the stored name wins inside ensureRegistered.
+        // UIDevice is main-actor isolated, so hop to the main actor
+        // for the fallback name instead of reading it in the
+        // nonisolated `??` autoclosure.
         let defaultName: String
         if let configuredName = settings.deviceName {
             defaultName = configuredName
@@ -61,7 +64,6 @@ enum SharedClient {
         let device = try await identity.ensureRegistered(
             defaultName: defaultName
         )
-        
         let service = ManualClipboardService(
             pasteboard: UIPasteboardAdapter(),
             uploader: APIClientEntryUploader(api: api),

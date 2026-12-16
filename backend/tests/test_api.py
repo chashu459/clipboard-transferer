@@ -146,15 +146,16 @@ def test_idempotent_reupload(client, auth_headers):
     assert len(listed.json()) == 1
 
 
-def test_identical_content_kept_as_separate_entries(client, auth_headers):
+def test_consecutive_identical_content_deduplicated(client, auth_headers):
     _register(client, auth_headers)
+    codes = []
     for _ in range(3):
         r = client.post("/v1/entries", json=_entry_payload(content="same"),
                         headers=auth_headers)
-        assert r.status_code == 201
+        codes.append(r.status_code)
+    assert codes == [201, 200, 200]
     listed = client.get("/v1/entries", headers=auth_headers)
-    assert len(listed.json()) == 3
-    assert len({e["id"] for e in listed.json()}) == 3
+    assert len(listed.json()) == 1
 
 
 def test_list_newest_first_and_pagination(client, auth_headers):
@@ -292,3 +293,27 @@ def test_clear_entries_removes_all_including_pinned(client, auth_headers):
     r = client.delete("/v1/entries", headers=auth_headers)
     assert r.status_code == 204
     assert client.get("/v1/entries", headers=auth_headers).json() == []
+
+
+def test_duplicate_of_newest_returns_existing(client, auth_headers):
+    _register(client, auth_headers)
+    first = _entry_payload(content="same text")
+    r1 = client.post("/v1/entries", json=first, headers=auth_headers)
+    assert r1.status_code == 201
+    again = _entry_payload(content="same text")
+    r2 = client.post("/v1/entries", json=again, headers=auth_headers)
+    assert r2.status_code == 200
+    assert r2.json()["id"] == first["id"]
+    assert len(client.get("/v1/entries", headers=auth_headers).json()) == 1
+
+
+def test_repush_after_other_entry_inserts(client, auth_headers):
+    _register(client, auth_headers)
+    client.post("/v1/entries", json=_entry_payload(content="alpha"),
+                headers=auth_headers)
+    client.post("/v1/entries", json=_entry_payload(content="beta"),
+                headers=auth_headers)
+    r = client.post("/v1/entries", json=_entry_payload(content="alpha"),
+                    headers=auth_headers)
+    assert r.status_code == 201
+    assert len(client.get("/v1/entries", headers=auth_headers).json()) == 3

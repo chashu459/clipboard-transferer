@@ -56,6 +56,11 @@ struct ShareView: View {
                 .foregroundStyle(.green)
                 .font(.headline)
 
+        case .alreadyInHistory:
+            Label("Already the newest entry.", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .font(.headline)
+
         case .failed(let message, let text):
             Label(message, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.red)

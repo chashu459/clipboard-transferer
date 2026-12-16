@@ -67,6 +67,9 @@ final class FakePasteboard: Pasteboard, @unchecked Sendable {
 final class FakeUploader: EntryUploader, @unchecked Sendable {
     private(set) var uploads: [EntryUpload] = []
     var failCount = 0
+    /// When set, upload returns this entry instead of echoing the
+    /// upload (simulates the backend's duplicate response).
+    var cannedEntry: Entry?
     var failure: APIError = .transport("fake offline")
 
     func upload(_ upload: EntryUpload) async throws -> Entry {
@@ -75,6 +78,7 @@ final class FakeUploader: EntryUploader, @unchecked Sendable {
             throw failure
         }
         uploads.append(upload)
+        if let cannedEntry { return cannedEntry }
         return Entry(
             id: upload.id, deviceId: upload.deviceId, content: upload.content,
             clientCreatedAt: upload.clientCreatedAt, serverReceivedAt: Date()

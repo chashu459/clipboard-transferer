@@ -19,9 +19,10 @@ final class ManualClipboardTests: XCTestCase {
 
     func testPushUploadsHandedOverText() async throws {
         let (service, pasteboard, uploader) = makeService()
-        let entry = try await service.push(text: "from iphone")
+        let result = try await service.push(text: "from iphone")
         XCTAssertEqual(uploader.uploads.map(\.content), ["from iphone"])
-        XCTAssertEqual(entry.content, "from iphone")
+        XCTAssertEqual(result.entry.content, "from iphone")
+        XCTAssertFalse(result.isDuplicate)
         // Handed-over text (UIPasteControl) must not read or write the
         // pasteboard itself.
         XCTAssertEqual(pasteboard.writeCount, 0)
@@ -46,6 +47,17 @@ final class ManualClipboardTests: XCTestCase {
         _ = try await service.push(text: "same")
         XCTAssertEqual(uploader.uploads.count, 2)
         XCTAssertNotEqual(uploader.uploads[0].id, uploader.uploads[1].id)
+    }
+
+    func testDuplicateResponseIsFlagged() async throws {
+        let uploader = FakeUploader()
+        uploader.cannedEntry = Entry(
+            id: UUID(), deviceId: UUID(), content: "same",
+            clientCreatedAt: Date(), serverReceivedAt: Date()
+        )
+        let (service, _, _) = makeService(uploader: uploader)
+        let result = try await service.push(text: "same")
+        XCTAssertTrue(result.isDuplicate)
     }
 
     func testPushCurrentClipboardReadsPasteboardExplicitly() async throws {

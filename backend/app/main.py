@@ -225,6 +225,29 @@ def create_entry(
     if device is None:
         raise HTTPException(status_code=400, detail="unknown device_id")
 
+    # Consecutive-duplicate guard: if the newest entry already holds
+    # exactly this content (from any device), return it instead of
+    # inserting a second copy. Re-pushing older content after other
+    # entries have landed still creates a fresh entry.
+    newest = (
+        db.query(Entry)
+        .order_by(Entry.server_received_at.desc(), Entry.id.desc())
+        .first()
+    )
+    if newest is not None and newest.content == payload.content:
+        result = EntryOut(
+            id=newest.id,
+            device_id=newest.device_id,
+            content=newest.content,
+            client_created_at=_as_utc(newest.client_created_at),
+            server_received_at=_as_utc(newest.server_received_at),
+            pinned=bool(newest.pinned),
+        )
+        device.last_seen_at = _utcnow()
+        db.commit()
+        response.status_code = 200
+        return result
+
     # Insert with bounded retries. Two concurrent uploads of the same
     # UUID can both pass the lookup above and then collide on the
     # primary key: the loser gets an IntegrityError, rolls back, and
