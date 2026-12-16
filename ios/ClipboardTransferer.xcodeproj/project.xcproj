@@ -23,16 +23,24 @@
       "path": "Shared",
       "children": [
         {
+          "path": "ControlIntents.swift",
+          "target-membership": [
+            "ClipboardTransferer/compile-sources",
+            "ClipboardControlsExtension/compile-sources",
+          ],
+        }, {
           "path": "Adapters.swift",
           "target-membership": [
             "ClipboardTransferer/compile-sources",
             "ShareExtension/compile-sources",
+            "ClipboardControlsExtension/compile-sources",
           ],
         }, {
           "path": "SharedClient.swift",
           "target-membership": [
             "ClipboardTransferer/compile-sources",
             "ShareExtension/compile-sources",
+            "ClipboardControlsExtension/compile-sources",
           ],
         },
       ],

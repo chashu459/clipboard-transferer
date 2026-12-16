@@ -1,84 +1,43 @@
-//
-//  ClipboardControls.swift
-//  ClipboardControls
-//
-//  Created by Jiashu Wang on 2026/12/16.
-//
-
-import WidgetKit
+import AppIntents
 import SwiftUI
+import WidgetKit
 
-struct Provider: TimelineProvider {
-    func placeholder(in context: Context) -> SimpleEntry {
-        SimpleEntry(date: Date(), emoji: "😀")
-    }
+// Control Center controls (iOS 18+). This file is the widget
+// extension target's only source of its own; the intents it runs
+// live in ios/Shared/ControlIntents.swift, shared with the app.
+// See ios/README.md, "Add the Controls target", for the one-time
+// Xcode setup. The extension's deployment target is iOS 18.0.
 
-    func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> ()) {
-        let entry = SimpleEntry(date: Date(), emoji: "😀")
-        completion(entry)
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
-        var entries: [SimpleEntry] = []
-
-        // Generate a timeline consisting of five entries an hour apart, starting from the current date.
-        let currentDate = Date()
-        for hourOffset in 0 ..< 5 {
-            let entryDate = Calendar.current.date(byAdding: .hour, value: hourOffset, to: currentDate)!
-            let entry = SimpleEntry(date: entryDate, emoji: "😀")
-            entries.append(entry)
-        }
-
-        let timeline = Timeline(entries: entries, policy: .atEnd)
-        completion(timeline)
-    }
-
-//    func relevances() async -> WidgetRelevances<Void> {
-//        // Generate a list containing the contexts this widget is relevant in.
-//    }
-}
-
-struct SimpleEntry: TimelineEntry {
-    let date: Date
-    let emoji: String
-}
-
-struct ClipboardControlsEntryView : View {
-    var entry: Provider.Entry
-
-    var body: some View {
-        VStack {
-            Text("Time:")
-            Text(entry.date, style: .time)
-
-            Text("Emoji:")
-            Text(entry.emoji)
-        }
-    }
-}
-
-struct ClipboardControls: Widget {
-    let kind: String = "ClipboardControls"
-
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: Provider()) { entry in
-            if #available(iOS 17.0, *) {
-                ClipboardControlsEntryView(entry: entry)
-                    .containerBackground(.fill.tertiary, for: .widget)
-            } else {
-                ClipboardControlsEntryView(entry: entry)
-                    .padding()
-                    .background()
+/// Tap: push this iPhone's clipboard text to shared history.
+struct PushClipboardControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.jiashuwangpersonalteam.ClipboardTransferer.PushClipboard") {
+            ControlWidgetButton(action: PushClipboardIntent()) {
+                Label("Push Clipboard", systemImage: "square.and.arrow.up.on.clipboard")
             }
         }
-        .configurationDisplayName("My Widget")
-        .description("This is an example widget.")
+        .displayName("Push Clipboard")
+        .description("Push this iPhone's clipboard to shared history.")
     }
 }
 
-#Preview(as: .systemSmall) {
-    ClipboardControls()
-} timeline: {
-    SimpleEntry(date: .now, emoji: "😀")
-    SimpleEntry(date: .now, emoji: "🤩")
+/// Tap: copy the newest shared clip onto this iPhone's clipboard.
+struct CopyLatestClipControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.jiashuwangpersonalteam.ClipboardTransferer.CopyLatestClip") {
+            ControlWidgetButton(action: CopyLatestClipIntent()) {
+                Label("Copy Latest Clip", systemImage: "doc.on.clipboard")
+            }
+        }
+        .displayName("Copy Latest Clip")
+        .description("Copy the newest shared clip to this iPhone's clipboard.")
+    }
+}
+
+@main
+struct ClipboardControlsBundle: WidgetBundle {
+    var body: some Widget {
+        PushClipboardControl()
+        CopyLatestClipControl()
+    }
 }
