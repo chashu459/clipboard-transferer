@@ -133,20 +133,24 @@ final class UIPasteboardAdapter: ClipboardCore.Pasteboard, @unchecked Sendable {
 /// written to UserDefaults, a file, or a log, and never leaves this
 /// type except as the return value of `loadToken()`.
 ///
-/// Sharing with the Share Extension: no access group is specified in
-/// the queries, so the item lives in the *first* Keychain access
-/// group the process is entitled to. With the Keychain Sharing
-/// capability enabled on both the app and the extension (same group),
-/// both processes therefore see the same item — no team-prefixed
-/// group string is hardcoded here. One honest caveat: a token saved
-/// *before* Keychain Sharing was enabled sits in the old default
-/// access group and may become invisible once the entitlement
-/// changes the default; the fix is pasting the token once more in
-/// Settings, which saves it into the shared group. The app treats a
-/// missing token as "not configured" and prompts for exactly that.
+/// Sharing with the Share Extension: every query names the shared
+/// Keychain access group explicitly. Leaving the group unspecified
+/// made save/load ambiguous once items existed in more than one
+/// entitled group (the pre-sharing default group and the shared
+/// group): the app could save one item and load another, which
+/// surfaced as a 401 with a verified-correct token. The string below
+/// is `$(AppIdentifierPrefix)` expanded — it must match the
+/// `keychain-access-groups` entitlement on BOTH targets
+/// (`ios/ClipboardTransferer/ClipboardTransferer.entitlements` and
+/// `ios/ShareExtension/ShareExtension.entitlements`). A token saved
+/// before Keychain Sharing was enabled sits in the old default group
+/// and is invisible to these queries; pasting the token once more in
+/// Settings saves it into the shared group.
 final class KeychainTokenStore: TokenStore, Sendable {
     private static let service = "com.clipboard-transferer.api-token"
     private static let account = "api-token"
+    private static let accessGroup =
+        "RYPKCRL2JU.group.com.jiashuwangpersonalteam.ClipboardTransferer"
 
     init() {}
 
@@ -155,6 +159,7 @@ final class KeychainTokenStore: TokenStore, Sendable {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: accessGroup,
         ]
     }
 
@@ -174,21 +179,20 @@ final class KeychainTokenStore: TokenStore, Sendable {
         guard let data = token.data(using: .utf8) else {
             throw TokenStoreError.saveFailed("Token is not valid UTF-8.")
         }
-        let attributes: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        var status = SecItemUpdate(
-            Self.baseQuery() as CFDictionary,
-            attributes as CFDictionary
-        )
-        if status == errSecItemNotFound {
-            var addQuery = Self.baseQuery()
-            for (key, value) in attributes {
-                addQuery[key] = value
-            }
-            status = SecItemAdd(addQuery as CFDictionary, nil)
+        // Delete-then-add within the shared access group, so exactly
+        // one item exists there and load/save can never disagree
+        // about which item they mean.
+        let deleteStatus = SecItemDelete(Self.baseQuery() as CFDictionary)
+        guard deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound else {
+            throw TokenStoreError.saveFailed(
+                "Keychain save failed (OSStatus \(deleteStatus))."
+            )
         }
+        var addQuery = Self.baseQuery()
+        addQuery[kSecValueData as String] = data
+        addQuery[kSecAttrAccessible as String] =
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(addQuery as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw TokenStoreError.saveFailed("Keychain save failed (OSStatus \(status)).")
         }
