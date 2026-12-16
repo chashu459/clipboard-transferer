@@ -52,9 +52,16 @@ enum SharedClient {
         // Same default-name rule as the app: the Settings override if
         // set, else the device's local name. When the app has already
         // registered, the stored name wins inside ensureRegistered.
+        let defaultName: String
+        if let configuredName = settings.deviceName {
+            defaultName = configuredName
+        } else {
+            defaultName = await MainActor.run { UIDevice.current.name }
+        }
         let device = try await identity.ensureRegistered(
-            defaultName: settings.deviceName ?? UIDevice.current.name
+            defaultName: defaultName
         )
+        
         let service = ManualClipboardService(
             pasteboard: UIPasteboardAdapter(),
             uploader: APIClientEntryUploader(api: api),

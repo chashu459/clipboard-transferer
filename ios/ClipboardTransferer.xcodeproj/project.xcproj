@@ -21,8 +21,19 @@
       "kind": "group",
       "path": "Shared",
       "children": [
-        { "path": "Adapters.swift", "target-membership": [ "ClipboardTransferer/compile-sources" ] },
-        { "path": "SharedClient.swift", "target-membership": [ "ClipboardTransferer/compile-sources" ] },
+        {
+          "path": "Adapters.swift",
+          "target-membership": [
+            "ClipboardTransferer/compile-sources",
+            "ShareExtension/compile-sources",
+          ],
+        }, {
+          "path": "SharedClient.swift",
+          "target-membership": [
+            "ClipboardTransferer/compile-sources",
+            "ShareExtension/compile-sources",
+          ],
+        },
       ],
     },
     { "kind": "folder", "path": "ClipboardTransferer", "target-membership": [ "ClipboardTransferer" ] },
@@ -40,7 +51,9 @@
           ],
         },
       ],
-    }, {
+    },
+    { "kind": "group", "name": "Frameworks" },
+    {
       "kind": "group",
       "name": "Products",
       "children": [
@@ -75,6 +88,7 @@
         },
       ],
       "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "ClipboardTransferer/ClipboardTransferer.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
         "ENABLE_APP_SANDBOX": "YES",
@@ -119,7 +133,15 @@
         "frameworks",
         "resources",
       ],
+      "package-product-members": [
+        {
+          "package": "ClipboardCore",
+          "product-name": "ClipboardCore",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
       "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "ShareExtension/ShareExtension.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
         "GENERATE_INFOPLIST_FILE": "YES",
@@ -135,6 +157,7 @@
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.jiashuwangpersonalteam.ClipboardTransferer.ShareExtension",
         "PRODUCT_NAME": "$(TARGET_NAME)",
+        "REGISTER_APP_GROUPS": "YES",
         "SDKROOT": "iphoneos",
         "SKIP_INSTALL": "YES",
         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
