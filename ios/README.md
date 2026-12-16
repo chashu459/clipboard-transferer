@@ -297,49 +297,39 @@ profile as the app — the weekly ⌘R reinstall refreshes both. If
 the share target vanishes after ~a week, that's the expiry, not a
 bug.
 
-## Add the Controls target (one time, iOS 18+)
+## Control Center controls (via Shortcuts)
 
-Two Control Center controls: **Push Clipboard** (uploads this
-iPhone's clipboard text on tap) and **Copy Latest Clip** (puts the
-newest shared entry on this iPhone's clipboard on tap). Code is
-ready in `ios/ClipboardControls/ClipboardControls.swift` (the
-controls) and `ios/Shared/ControlIntents.swift` (the intents);
-the widget extension target itself must be created in Xcode once:
+A widget-extension control cannot touch the general pasteboard
+(verified on device 2026-12-16: `PBErrorDomain Code=10`,
+"Pasteboard ... is not available at this time", for both reading
+and writing), so Push/Copy controls are built as Shortcuts
+controls instead. Shortcuts can read and write the clipboard,
+and the app's Push Text / Latest Clip intents do the server work.
 
-1. **Create the target:** File → New → Target → **Widget
-   Extension**. Product name `ClipboardControls`, embed in the
-   ClipboardTransferer app. Uncheck "Include Configuration App
-   Intent" and "Include Live Activity" if offered. Bundle ID
-   should end up `com.jiashuwangpersonalteam.ClipboardTransferer.ClipboardControls`.
-2. **Deployment target:** set the ClipboardControls target's iOS
-   deployment target to **18.0** (controls don't exist before 18).
-3. **Replace template sources:** delete the template Swift files
-   Xcode generated in the new `ClipboardControls` folder (keep
-   its `Info.plist` and asset catalog). Then add the repo's
-   `ios/ClipboardControls/ClipboardControls.swift` to the
-   project **referenced in place** (Add Files, "Copy items" off),
-   with target membership = ClipboardControls only.
-4. **Shared sources:** add `ios/Shared/ControlIntents.swift`
-   referenced in place with membership in **both** the app and
-   ClipboardControls targets. For `ios/Shared/Adapters.swift`
-   and `ios/Shared/SharedClient.swift` (already in the app and
-   Share Extension), also tick ClipboardControls membership.
-5. **Package:** link the **ClipboardCore** package product to
-   the ClipboardControls target (target → General → Frameworks,
-   Libraries, and Embedded Content, or the package's target
-   membership).
-6. **Capabilities:** on ClipboardControls, add **App Groups**
-   (`group.com.jiashuwangpersonalteam.ClipboardTransferer`) and
-   **Keychain Sharing** (same group) — identical to the Share
-   Extension, so the intents read the same settings and token.
-7. **Build and add:** build/run the app target on the phone,
-   then edit Control Center (long-press → Add a Control) and add
-   "Push Clipboard" and "Copy Latest Clip".
+Create two shortcuts in the Shortcuts app:
 
-Unknown until tested on device: reading the pasteboard from the
-Push intent may trigger the iOS paste-permission prompt. If it
-denies the read, the control reports "No clipboard text to push"
-and uploads nothing.
+**Push Clipboard**
+
+1. New shortcut, name it "Push Clipboard".
+2. Add action **Get Clipboard**.
+3. Add action **Push Text** (under Clipboard Transferer) and
+   set its Text parameter to the **Clipboard** variable from
+   step 2.
+
+**Copy Latest Clip**
+
+1. New shortcut, name it "Copy Latest Clip".
+2. Add action **Latest Clip** (under Clipboard Transferer).
+3. Add action **Copy to Clipboard**, with its input set to the
+   **Latest Clip** result from step 2.
+
+Then edit Control Center, **Add a Control**, search
+**Shortcuts**, and add each shortcut as its own tile. First run
+may ask for clipboard permission; allow it.
+
+History: a `ClipboardControls` widget extension was built and
+removed for the pasteboard reason above. Don't re-add it unless
+Apple opens pasteboard access to widget extensions.
 
 ## App Shortcuts (Push Text / Latest Clip)
 
