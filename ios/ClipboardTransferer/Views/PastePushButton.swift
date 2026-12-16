@@ -29,7 +29,6 @@ struct PastePushButton: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIPasteControl {
         let configuration = UIPasteControl.Configuration()
-        configuration.acceptableTypeIdentifiers = [UTType.plainText.identifier]
         configuration.displayMode = .iconAndLabel
         configuration.cornerStyle = .capsule
         let control = UIPasteControl(configuration: configuration)
@@ -58,9 +57,11 @@ struct PastePushButton: UIViewRepresentable {
         var onText: (String) -> Void
         var onNoText: () -> Void
 
-        // Required by UIPasteConfigurationSupporting. The paste
-        // control itself declares what it accepts; this stays nil.
-        var pasteConfiguration: UIPasteConfiguration?
+        // The paste control reads accepted types from its target's
+        // paste configuration: plain text only.
+        var pasteConfiguration: UIPasteConfiguration? = UIPasteConfiguration(
+            acceptableTypeIdentifiers: [UTType.plainText.identifier]
+        )
 
         init(onText: @escaping (String) -> Void, onNoText: @escaping () -> Void) {
             self.onText = onText
