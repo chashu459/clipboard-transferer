@@ -169,7 +169,7 @@ the popover-open trigger is the deliberate M2 behaviour.)
 
 | Symptom | Likely cause / fix |
 |---|---|
-| "Add the server URL in Settings." | URL empty or not an `http(s)` URL with a host. |
+| "Add the server URL in Settings." | URL empty or not an `https` URL with a host (plain `http` is rejected). |
 | "Add the API token in Settings." | No token in the Keychain yet — paste and Save Token. |
 | Test Connection: "Cannot reach the server" | Mac not on the tailnet, or the URL is wrong — check the URL and Tailscale. |
 | Test Connection: token rejected (401) | Token is wrong or was rotated on the NAS — paste the current token. |

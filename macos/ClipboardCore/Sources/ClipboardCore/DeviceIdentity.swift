@@ -17,34 +17,45 @@ public protocol DeviceRegistrar: Sendable {
     func register(deviceID: UUID, name: String, platform: String) async throws -> Device
 }
 
-/// Owns the Mac's stable device identity.
+/// Owns this device's stable identity.
 ///
 /// - First launch: generates a UUID, persists it, and registers the
-///   device with the default name (the Mac's local computer name,
-///   supplied by the caller) and platform `"macos"`.
+///   device with the default name (the device's local name, supplied
+///   by the caller) and this client's platform (`"macos"` for the Mac
+///   app, `"ios"` for the iPhone app; the backend stores it as a
+///   free-form string).
 /// - Later launches: reuses the stored UUID and re-registers, which
 ///   updates `last_seen_at` on the server.
 /// - Renaming changes only the display name; the UUID never changes.
 public final class DeviceIdentityManager: Sendable {
     private let store: any DeviceIdentityStore
     private let registrar: any DeviceRegistrar
+    private let platform: String
 
-    public init(store: any DeviceIdentityStore, registrar: any DeviceRegistrar) {
+    /// - Parameter platform: Platform string sent at registration.
+    ///   Defaults to `"macos"` so existing macOS call sites are
+    ///   unchanged; the iOS app passes `"ios"`.
+    public init(
+        store: any DeviceIdentityStore,
+        registrar: any DeviceRegistrar,
+        platform: String = "macos"
+    ) {
         self.store = store
         self.registrar = registrar
+        self.platform = platform
     }
 
-    /// The stored device UUID, if this Mac has registered before.
+    /// The stored device UUID, if this device has registered before.
     public var deviceID: UUID? { store.loadDeviceID() }
 
     /// The stored display name, if one was set.
     public var deviceName: String? { store.loadDeviceName() }
 
-    /// Registers this Mac (generating and persisting a UUID on first
+    /// Registers this device (generating and persisting a UUID on first
     /// launch) and returns the server's record of the device.
     ///
     /// - Parameter defaultName: Display name to use when no name has
-    ///   been stored yet — the Mac's local computer name.
+    ///   been stored yet — the device's local name.
     public func ensureRegistered(defaultName: String) async throws -> Device {
         let id: UUID
         if let stored = store.loadDeviceID() {
@@ -57,7 +68,7 @@ public final class DeviceIdentityManager: Sendable {
         if store.loadDeviceName() == nil {
             store.saveDeviceName(name)
         }
-        return try await registrar.register(deviceID: id, name: name, platform: "macos")
+        return try await registrar.register(deviceID: id, name: name, platform: platform)
     }
 
     /// Changes the display name and re-registers with the same UUID.
@@ -68,7 +79,7 @@ public final class DeviceIdentityManager: Sendable {
             throw DeviceIdentityError.notRegistered
         }
         store.saveDeviceName(name)
-        return try await registrar.register(deviceID: id, name: name, platform: "macos")
+        return try await registrar.register(deviceID: id, name: name, platform: platform)
     }
 }
 

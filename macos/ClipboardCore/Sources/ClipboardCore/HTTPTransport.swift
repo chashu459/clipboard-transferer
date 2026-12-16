@@ -12,10 +12,29 @@ public protocol HTTPTransport: Sendable {
 
 /// The real transport, backed by `URLSession` with normal system TLS
 /// validation. Certificate validation is never disabled.
+///
+/// Redirects are refused outright: this API never legitimately
+/// redirects, and following one could forward the Bearer token (and a
+/// clipboard-content request body) to a host the user never configured.
+/// A 3xx response is handed back to the API client as-is, where it maps
+/// to a server error the user can see.
 public final class URLSessionTransport: HTTPTransport, Sendable {
     private let session: URLSession
 
-    public init(session: URLSession = .shared) {
+    /// The production transport: its own session with the
+    /// redirect-refusing delegate installed.
+    public init() {
+        self.session = URLSession(
+            configuration: .default,
+            delegate: RedirectRefusingDelegate(),
+            delegateQueue: nil
+        )
+    }
+
+    /// A transport over a caller-provided session (tests, custom
+    /// configuration). Note the caller is then responsible for the
+    /// session's redirect behaviour.
+    public init(session: URLSession) {
         self.session = session
     }
 
@@ -34,5 +53,20 @@ public final class URLSessionTransport: HTTPTransport, Sendable {
             }
             task.resume()
         }
+    }
+}
+
+/// Refuses every HTTP redirect by answering the redirect callback with
+/// nil, which makes URLSession deliver the 3xx response itself instead
+/// of following it. See `URLSessionTransport`.
+private final class RedirectRefusingDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }

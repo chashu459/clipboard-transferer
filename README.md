@@ -14,9 +14,9 @@ Sync is asymmetric by design:
   entry, and explicitly copy it.
 - Manual push is also supported for when automatic monitoring is off.
 
-M1 is the NAS backend only. M2+ adds the macOS menu bar app, iOS
-Shortcuts, a native iOS app, and eventually a Windows client — all
-against the same API.
+M1 is the NAS backend. M2 adds the macOS menu bar app and M4 the
+native iOS app (M3 reliability work is deferred); eventually a
+Windows client — all against the same API.
 
 ## Layout
 
@@ -44,6 +44,12 @@ macos/ClipboardTransferer/  Xcode app target: native macOS menu-bar app
                       adapters (NSPasteboard, Keychain, UserDefaults).
 macos/ClipboardTransferer.xcodeproj/  Hand-written Xcode project (macOS 14+,
                       Swift 6, no App Sandbox). See macos/README.md.
+ios/ClipboardTransferer/  Native iOS app sources (SwiftUI, iOS 17+):
+                      App/ Views/ Platform/. No committed .xcodeproj —
+                      create it in Xcode per ios/README.md. Shares
+                      macos/ClipboardCore with the Mac app.
+ios/README.md         iOS build/configure/usage docs, incl. the
+                      free-account 7-day reinstall.
 ```
 
 ## macOS client (M2)
@@ -52,10 +58,34 @@ The native menu-bar app lives in `macos/` — full build, configuration,
 and usage docs are in [macos/README.md](macos/README.md). In short:
 
 - **Build on a Mac** (Xcode 16+): `xcodebuild -project macos/ClipboardTransferer.xcodeproj -target ClipboardTransferer -configuration Debug build`, or open the project in Xcode and press ⌘R. The Xcode project was hand-written on Linux and has never been built — first build on a Mac may need a development team selected and the local package re-resolved.
-- **Test the logic anywhere:** `cd macos/ClipboardCore && swift test` (52 tests; needs a Swift 6 toolchain, e.g. from swift.org). Integration tests against a locally-run backend are env-gated — see `macos/ClipboardCore/Tests/ClipboardCoreTests/IntegrationTests.swift`.
+- **Test the logic anywhere:** `cd macos/ClipboardCore && swift test` (62 tests; needs a Swift 6 toolchain, e.g. from swift.org). Integration tests against a locally-run backend are env-gated — see `macos/ClipboardCore/Tests/ClipboardCoreTests/IntegrationTests.swift`.
 - **Configure in the app:** server base URL (the Tailscale Serve HTTPS endpoint) and API token. The token lives only in the macOS Keychain (service `com.clipboard-transferer.api-token`); settings and the device UUID live in UserDefaults.
 - **Behaviour:** polls the pasteboard every ~400 ms and auto-uploads new plain-text copies; remote content is never applied automatically — refresh history, pick an entry, Copy. Pause/resume and manual Push are in the popover.
 - **Limitations:** plain text only; no offline cache and no retry queue (M3); monitoring starts when the popover is first opened, not at login.
+
+## iOS client (M4)
+
+The native iPhone app lives in `ios/` — full Xcode setup,
+configuration, and usage docs are in [ios/README.md](ios/README.md).
+In short:
+
+- **Build on a Mac** (Xcode 16+, iOS 17+): create the Xcode project
+  around the committed sources per the recipe in ios/README.md
+  (bundle ID `com.clipboard-transferer.ios`, Personal Team signing,
+  local package `macos/ClipboardCore`). Free-account installs expire
+  after 7 days and need a weekly reinstall from Xcode; settings,
+  device identity, and the Keychain token survive it.
+- **Behaviour:** browse shared history (fetch on open / pull-to-refresh
+  / Refresh, paginated), push the current clipboard explicitly via a
+  system `UIPasteControl` (prompt-free paste access), copy a remote
+  entry only from its detail view. No monitoring, no polling, no
+  automatic upload or download.
+- **Configure in the app:** server base URL (https only) and API
+  token; the token lives only in the iOS Keychain
+  (`AfterFirstUnlockThisDeviceOnly`). Registers as its own device,
+  platform `ios`.
+- **Limitations:** plain text only; no offline cache/retry queue
+  (M3); no Share Sheet/widget/Shortcuts yet (M5).
 
 ## API
 

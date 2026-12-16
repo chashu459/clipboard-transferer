@@ -2,7 +2,8 @@ import Foundation
 
 // MARK: - API models (mirror backend/app/schemas.py)
 
-/// A registered device. `platform` is "macos" for this client.
+/// A registered device. `platform` is "macos" or "ios" depending on
+/// which client registered it (free-form on the backend).
 public struct Device: Codable, Sendable, Equatable, Identifiable {
     public var id: UUID
     public var name: String
@@ -136,7 +137,7 @@ public enum APIError: Error, Sendable, Equatable {
         case .serverError(let status, let detail):
             return "The server returned an error (\(status)). \(detail ?? "")"
         case .transport(let message):
-            return "Could not reach the server. Check the server URL and that this Mac is on the tailnet. (\(message))"
+            return "Could not reach the server. Check the server URL and that this device is on the tailnet. (\(message))"
         case .invalidResponse:
             return "The server returned an unexpected response."
         case .decoding(let message):

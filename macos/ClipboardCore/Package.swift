@@ -1,19 +1,22 @@
 // swift-tools-version: 6.0
-// ClipboardCore — testable logic for the clipboard-transferer macOS client.
+// ClipboardCore — testable logic for the clipboard-transferer clients
+// (macOS M2, iOS M4).
 //
-// Foundation only: no AppKit, SwiftUI, or Security here, so this package
-// builds and tests on Linux as well as macOS. All Apple-only behaviour
-// (NSPasteboard, Keychain, UserDefaults) lives behind the protocols in
-// this package and is implemented by adapters in the Xcode app target.
+// Foundation only: no AppKit, UIKit, SwiftUI, or Security here, so this
+// package builds and tests on Linux as well as macOS/iOS. All
+// Apple-only behaviour (NSPasteboard/UIPasteboard, Keychain,
+// UserDefaults) lives behind the protocols in this package and is
+// implemented by adapters in each Xcode app target.
 //
 // No third-party dependencies.
 import PackageDescription
 
 let package = Package(
     name: "ClipboardCore",
-    // Duration / Task.sleep(for:) require macOS 13+; the app targets 14.
-    // (Ignored on Linux, where this package is also tested.)
-    platforms: [.macOS(.v14)],
+    // Duration / Task.sleep(for:) require macOS 13+ / iOS 16+; the apps
+    // target macOS 14 and iOS 17. (Ignored on Linux, where this package
+    // is also tested.)
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "ClipboardCore", targets: ["ClipboardCore"]),
     ],

@@ -37,11 +37,23 @@ final class SettingsTests: XCTestCase {
             ClientSettings(serverBaseURL: "https://nas.example.ts.net/").normalizedBaseURL()?.absoluteString,
             "https://nas.example.ts.net"
         )
-        // Whitespace is trimmed; http is accepted (local dev server).
+        // Whitespace is trimmed.
         XCTAssertEqual(
-            ClientSettings(serverBaseURL: "  http://127.0.0.1:8000  ").normalizedBaseURL()?.absoluteString,
-            "http://127.0.0.1:8000"
+            ClientSettings(serverBaseURL: "  https://nas.example.ts.net  ").normalizedBaseURL()?.absoluteString,
+            "https://nas.example.ts.net"
         )
+    }
+
+    func testPlainHTTPBaseURLsAreRejected() {
+        // The Bearer token and clipboard contents must never travel
+        // unencrypted; only https is accepted (M4 decision).
+        for bad in ["http://127.0.0.1:8000", "http://nas.example.ts.net"] {
+            XCTAssertNil(
+                ClientSettings(serverBaseURL: bad).normalizedBaseURL(),
+                "\(bad) should be rejected"
+            )
+            XCTAssertFalse(ClientSettings(serverBaseURL: bad).isConfigured)
+        }
     }
 
     func testInvalidBaseURLsAreRejected() {

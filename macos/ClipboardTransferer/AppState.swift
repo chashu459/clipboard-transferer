@@ -104,7 +104,7 @@ final class AppState: ObservableObject {
             return
         }
         guard settings.normalizedBaseURL() != nil else {
-            lastError = "That server URL doesn't look valid. Use an http(s) URL with a host, e.g. https://nas.<tailnet>.ts.net"
+            lastError = "That server URL doesn't look valid. Use an https URL with a host, e.g. https://nas.<tailnet>.ts.net"
             rebuildClient()
             return
         }

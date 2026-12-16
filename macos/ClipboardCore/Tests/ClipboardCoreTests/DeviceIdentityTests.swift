@@ -60,4 +60,18 @@ final class DeviceIdentityTests: XCTestCase {
         let device = try await manager.ensureRegistered(defaultName: "My Mac")
         XCTAssertEqual(device.name, "Custom Name")
     }
+
+    func testIOSPlatformIsRegisteredAndKeptOnRename() async throws {
+        let store = FakeDeviceStore()
+        let registrar = FakeRegistrar()
+        let manager = DeviceIdentityManager(store: store, registrar: registrar, platform: "ios")
+        let device = try await manager.ensureRegistered(defaultName: "iPhone")
+        XCTAssertEqual(device.platform, "ios")
+        XCTAssertEqual(registrar.registrations[0].platform, "ios")
+        // Renaming re-registers with the same UUID and platform.
+        let renamed = try await manager.rename(to: "Chashu's iPhone")
+        XCTAssertEqual(renamed.id, device.id)
+        XCTAssertEqual(registrar.registrations[1].platform, "ios")
+        XCTAssertEqual(registrar.registrations[1].id, device.id)
+    }
 }
