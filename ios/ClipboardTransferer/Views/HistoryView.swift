@@ -324,7 +324,7 @@ struct HistoryView: View {
         .onTapGesture {
             detailItem = item
         }
-        .onLongPressGesture(minimumDuration: 0.3) {
+        .onLongPressGesture(minimumDuration: 0.15) {
             if appState.copyRemoteEntry(item.entry) {
                 copiedID = item.id
                 copiedResetTask?.cancel()
