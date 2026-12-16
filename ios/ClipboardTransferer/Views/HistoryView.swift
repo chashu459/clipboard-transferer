@@ -6,14 +6,18 @@ import ClipboardCore
 /// Fetches when the screen opens, when the app returns to the
 /// foreground (so a clip pushed from the Share Extension or another
 /// device is just there), on pull-to-refresh, and from the Refresh
-/// button — never on a timer. Tapping an entry opens its detail
-/// view; selection alone never touches the clipboard. Push is the
-/// `UIPasteControl` at the top; Copy lives in the detail view.
+/// button — never on a timer. Tapping an entry copies it directly
+/// (the explicit Copy action); the info button opens the detail
+/// view with source/date metadata. Push is the `UIPasteControl`
+/// at the top.
 struct HistoryView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingSettings = false
     @State private var didInitialSetup = false
+    @State private var detailItem: HistoryEntry?
+    @State private var copiedID: UUID?
+    @State private var copiedResetTask: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
@@ -58,6 +62,12 @@ struct HistoryView: View {
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
                     .environmentObject(appState)
+            }
+            .sheet(item: $detailItem) { item in
+                NavigationStack {
+                    EntryDetailView(item: item)
+                        .environmentObject(appState)
+                }
             }
             .task {
                 guard !didInitialSetup else { return }
@@ -190,12 +200,7 @@ struct HistoryView: View {
                 emptyState
             } else {
                 ForEach(appState.filteredHistory) { item in
-                    NavigationLink {
-                        EntryDetailView(item: item)
-                            .environmentObject(appState)
-                    } label: {
-                        historyRow(item)
-                    }
+                    historyRow(item)
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                         Button {
                             Task { await appState.togglePinned(item) }
@@ -276,35 +281,48 @@ struct HistoryView: View {
     }
 
     private func historyRow(_ item: HistoryEntry) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.entry.content)
-                .lineLimit(3)
-            HStack(spacing: 6) {
-                if item.entry.pinned {
-                    Image(systemName: "pin.fill")
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
-                }
-                Text(item.deviceName ?? "Unknown device")
-                if item.entry.deviceId == appState.deviceID {
-                    Text("This iPhone")
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(Color.accentColor.opacity(0.15))
-                        .clipShape(Capsule())
-                }
-                Spacer()
-                Text(item.entry.clientCreatedAt.formatted(date: .abbreviated, time: .shortened))
+        HStack(spacing: 8) {
+            if item.entry.pinned {
+                Image(systemName: "pin.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Text(item.entry.content)
+                .lineLimit(2)
+            Spacer()
+            if copiedID == item.id {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+            }
+            Button {
+                detailItem = item
+            } label: {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Entry details")
         }
         .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if appState.copyRemoteEntry(item.entry) {
+                copiedID = item.id
+                copiedResetTask?.cancel()
+                copiedResetTask = Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard !Task.isCancelled else { return }
+                    copiedID = nil
+                }
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(item.entry.pinned ? "Pinned. " : "")\(item.entry.content). From \(item.deviceName ?? "unknown device"), "
-                + item.entry.clientCreatedAt.formatted(date: .abbreviated, time: .shortened)
+            "\(item.entry.pinned ? "Pinned. " : "")\(item.entry.content)"
         )
-        .accessibilityHint("Opens entry details. Copying happens only from the Copy button there.")
+        .accessibilityHint("Tap to copy to this iPhone's clipboard. Info button shows source and date.")
+        .accessibilityAddTraits(.isButton)
     }
 }

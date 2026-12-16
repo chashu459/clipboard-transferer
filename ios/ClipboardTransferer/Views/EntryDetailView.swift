@@ -74,6 +74,11 @@ struct EntryDetailView: View {
         }
         .navigationTitle("Entry")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
         .confirmationDialog(
             "Delete this entry from shared history?",
             isPresented: $confirmingDelete,
