@@ -28,9 +28,8 @@ struct PastePushButton: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UIPasteControl {
-        let configuration = UIPasteControl.Configuration(
-            accept: [UTType.plainText.identifier]
-        )
+        let configuration = UIPasteControl.Configuration()
+        configuration.acceptableTypeIdentifiers = [UTType.plainText.identifier]
         configuration.displayMode = .iconAndLabel
         configuration.cornerStyle = .capsule
         let control = UIPasteControl(configuration: configuration)

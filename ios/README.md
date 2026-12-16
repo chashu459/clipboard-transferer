@@ -83,7 +83,7 @@ once (recipe below) and it stays on your Mac.
 5. **Deployment target:** target → General → Minimum Deployments →
    **iOS 17.0**.
 6. **Bundle identifier:** target → General → Bundle Identifier →
-   `com.clipboard-transferer.ios`. Keep this exact value forever —
+   `com.jiashuwangpersonalteam.ClipboardTransferer`. Keep this exact value forever —
    reinstalls with the same bundle ID preserve settings, the device
    identity, and the Keychain token (see "Free-account signing").
 7. **Signing:** target → Signing & Capabilities → tick
@@ -105,7 +105,7 @@ done. This repeats weekly, indefinitely; a paid Developer Program
 account extends profiles to up to a year.
 
 Reinstalling over the existing app with the same bundle ID
-(`com.clipboard-transferer.ios`) **preserves everything**: server URL
+(`com.jiashuwangpersonalteam.ClipboardTransferer`) **preserves everything**: server URL
 and device name (UserDefaults), the device UUID (so history
 attribution stays stable), and the API token (Keychain). You should
 not need to reconfigure after a weekly reinstall. Deleting the app
@@ -210,6 +210,6 @@ One consequence: Push can only send what the paste control delivers
 | Token rejected (401) | Token wrong or rotated on the NAS — paste the current token. |
 | "No plain text to push" | Clipboard is empty or holds an image/files. Copy text first. |
 | App won't launch after ~a week | Free-account profile expired — reinstall from Xcode (⌘R), don't delete the app first. |
-| Xcode: signing error | Select your Personal Team in Signing & Capabilities; keep bundle ID `com.clipboard-transferer.ios`. |
+| Xcode: signing error | Select your Personal Team in Signing & Capabilities; keep bundle ID `com.jiashuwangpersonalteam.ClipboardTransferer`. |
 | Xcode: package resolution error | Re-add the local package `macos/ClipboardCore` (File → Add Package Dependencies → Add Local…). |
 | Duplicate `@main` error | The Xcode template `ClipboardTransfererApp.swift`/`ContentView.swift` weren't deleted (step 2). |
