@@ -14,9 +14,9 @@ import PackageDescription
 let package = Package(
     name: "ClipboardCore",
     // Duration / Task.sleep(for:) require macOS 13+ / iOS 16+; the apps
-    // target macOS 14 and iOS 17. (Ignored on Linux, where this package
+    // target macOS 14 and iOS 18. (Ignored on Linux, where this package
     // is also tested.)
-    platforms: [.macOS(.v14), .iOS(.v17)],
+    platforms: [.macOS(.v14), .iOS(.v18)],
     products: [
         .library(name: "ClipboardCore", targets: ["ClipboardCore"]),
     ],
