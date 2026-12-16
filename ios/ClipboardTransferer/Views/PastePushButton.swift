@@ -16,10 +16,10 @@ import SwiftUI
 /// control handles enablement itself.)
 ///
 /// The button's own label is the system "Paste" wording. Tapping it
-/// hands the clipboard text to the caller, which shows a preview
-/// with Push/Cancel — nothing uploads from the paste tap itself.
-/// Only plain text is accepted; anything else (empty clipboard,
-/// image, files) reports through `onNoText`.
+/// hands the clipboard text to the caller, which pushes it to shared
+/// history in the same gesture. Only plain text is accepted;
+/// anything else (empty clipboard, image, files) reports through
+/// `onNoText` and uploads nothing.
 struct PastePushButton: View {
     /// Called with the clipboard's plain text.
     var onText: (String) -> Void
@@ -35,7 +35,7 @@ struct PastePushButton: View {
             }
         }
         .buttonBorderShape(.capsule)
-        .accessibilityLabel("Paste clipboard")
-        .accessibilityHint("Shows the current clipboard text so you can push it to shared history")
+        .accessibilityLabel("Push clipboard")
+        .accessibilityHint("Uploads the current clipboard text to shared history")
     }
 }

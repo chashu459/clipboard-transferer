@@ -18,10 +18,6 @@ struct HistoryView: View {
     @State private var detailItem: HistoryEntry?
     @State private var copiedID: UUID?
     @State private var copiedResetTask: Task<Void, Never>?
-    /// Clipboard text captured by the Paste tap, shown as a preview
-    /// until Push (uploads) or Cancel (discards). iOS won't let the
-    /// app read the clipboard to preview it before that tap.
-    @State private var pendingPushText: String?
 
     var body: some View {
         NavigationStack {
@@ -118,55 +114,26 @@ struct HistoryView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Connection: \(appState.connectionStatus)")
 
-            VStack(alignment: .leading, spacing: 8) {
-                if let pendingPushText {
-                    Text(pendingPushText)
-                        .lineLimit(3)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.secondary.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                    HStack {
-                        Button("Cancel", role: .cancel) {
-                            self.pendingPushText = nil
-                        }
-                        Spacer()
-                        if appState.isPushing {
-                            ProgressView()
-                                .accessibilityLabel("Pushing")
-                        }
-                        Button("Push") {
-                            Task {
-                                await appState.push(text: pendingPushText)
-                                self.pendingPushText = nil
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!appState.isRegistered || appState.isPushing)
+            HStack {
+                PastePushButton(
+                    onText: { text in
+                        Task { await appState.push(text: text) }
+                    },
+                    onNoText: {
+                        appState.pushFoundNoText()
                     }
-                } else {
-                    HStack {
-                        PastePushButton(
-                            onText: { text in
-                                pendingPushText = text
-                            },
-                            onNoText: {
-                                appState.pushFoundNoText()
-                            }
-                        )
-                        .disabled(!appState.isRegistered || appState.isPushing)
-                        if appState.isPushing {
-                            ProgressView()
-                                .accessibilityLabel("Pushing")
-                        }
-                        Spacer()
-                        if let statusMessage = appState.statusMessage {
-                            Label(statusMessage, systemImage: "checkmark.circle")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
+                )
+                .disabled(!appState.isRegistered || appState.isPushing)
+                if appState.isPushing {
+                    ProgressView()
+                        .accessibilityLabel("Pushing")
+                }
+                Spacer()
+                if let statusMessage = appState.statusMessage {
+                    Label(statusMessage, systemImage: "checkmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
             .padding(.vertical, 4)
