@@ -29,6 +29,18 @@ struct PastePushButton: View {
     var onNoText: () -> Void
 
     var body: some View {
+        Group {
+            if iconOnly {
+                pasteButton.labelStyle(.iconOnly)
+            } else {
+                pasteButton
+            }
+        }
+        .accessibilityLabel("Push clipboard")
+        .accessibilityHint("Uploads the current clipboard text to shared history")
+    }
+
+    private var pasteButton: some View {
         PasteButton(payloadType: String.self) { strings in
             if let text = strings.first, !text.isEmpty {
                 onText(text)
@@ -37,8 +49,5 @@ struct PastePushButton: View {
             }
         }
         .buttonBorderShape(.capsule)
-        .labelStyle(iconOnly ? .iconOnly : .titleAndIcon)
-        .accessibilityLabel("Push clipboard")
-        .accessibilityHint("Uploads the current clipboard text to shared history")
     }
 }
