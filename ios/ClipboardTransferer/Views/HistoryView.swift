@@ -18,6 +18,18 @@ struct HistoryView: View {
     @State private var detailItem: HistoryEntry?
     @State private var copiedID: UUID?
     @State private var copiedResetTask: Task<Void, Never>?
+    @State private var searchText = ""
+
+    /// History filtered by the search field (content or device name),
+    /// over the loaded pages.
+    private var visibleHistory: [HistoryEntry] {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return appState.history }
+        return appState.history.filter {
+            $0.entry.content.localizedCaseInsensitiveContains(query)
+                || ($0.deviceName?.localizedCaseInsensitiveContains(query) ?? false)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -33,6 +45,12 @@ struct HistoryView: View {
                 historySection
             }
             .navigationTitle("Clipboard")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: "Search clips"
+            )
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -59,6 +77,22 @@ struct HistoryView: View {
             .refreshable {
                 await appState.refreshHistory()
             }
+            .overlay(alignment: .bottom) {
+                PastePushButton(
+                    onText: { text in
+                        Task { await appState.push(text: text) }
+                    },
+                    onNoText: {
+                        appState.pushFoundNoText()
+                    }
+                )
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+                .disabled(!appState.isRegistered || appState.isPushing)
+                .padding(.bottom, 16)
+            }
+            .contentMargins(.bottom, 72, for: .scrollContent)
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
                     .environmentObject(appState)
@@ -105,7 +139,15 @@ struct HistoryView: View {
                 Text(appState.connectionStatus)
                     .font(.callout)
                 Spacer()
-                if let name = appState.deviceDisplayName {
+                if appState.isPushing {
+                    ProgressView()
+                        .accessibilityLabel("Pushing")
+                } else if let statusMessage = appState.statusMessage {
+                    Label(statusMessage, systemImage: "checkmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if let name = appState.deviceDisplayName {
                     Text(name)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -114,28 +156,6 @@ struct HistoryView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Connection: \(appState.connectionStatus)")
 
-            HStack {
-                PastePushButton(
-                    onText: { text in
-                        Task { await appState.push(text: text) }
-                    },
-                    onNoText: {
-                        appState.pushFoundNoText()
-                    }
-                )
-                .disabled(!appState.isRegistered || appState.isPushing)
-                if appState.isPushing {
-                    ProgressView()
-                        .accessibilityLabel("Pushing")
-                }
-                Spacer()
-                if let statusMessage = appState.statusMessage {
-                    Label(statusMessage, systemImage: "checkmark.circle")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
             .padding(.vertical, 4)
         }
     }
@@ -147,53 +167,13 @@ struct HistoryView: View {
         return appState.isConfigured ? .orange : .gray
     }
 
-    /// Device filter menu: All devices, or one registered device.
-    private var deviceFilterMenu: some View {
-        Menu {
-            Button {
-                appState.deviceFilter = nil
-            } label: {
-                if appState.deviceFilter == nil {
-                    Label("All devices", systemImage: "checkmark")
-                } else {
-                    Text("All devices")
-                }
-            }
-            ForEach(appState.devices) { device in
-                Button {
-                    appState.deviceFilter = device.id
-                } label: {
-                    if appState.deviceFilter == device.id {
-                        Label(device.name, systemImage: "checkmark")
-                    } else {
-                        Text(device.name)
-                    }
-                }
-            }
-        } label: {
-            Label(filterLabel, systemImage: "line.3.horizontal.decrease.circle")
-                .font(.callout)
-        }
-        .accessibilityLabel("Filter history by device: \(filterLabel)")
-    }
-
-    private var filterLabel: String {
-        guard let filter = appState.deviceFilter,
-              let device = appState.devices.first(where: { $0.id == filter })
-        else { return "All devices" }
-        return device.name
-    }
-
     @ViewBuilder
     private var historySection: some View {
         Section {
-            if !appState.devices.isEmpty {
-                deviceFilterMenu
-            }
-            if appState.filteredHistory.isEmpty {
+            if visibleHistory.isEmpty {
                 emptyState
             } else {
-                ForEach(appState.filteredHistory) { item in
+                ForEach(visibleHistory) { item in
                     historyRow(item)
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                         Button {
@@ -253,11 +233,11 @@ struct HistoryView: View {
                 }
             }
             .padding(.vertical, 4)
-        } else if appState.deviceFilter != nil && !appState.history.isEmpty {
+        } else if !searchText.isEmpty && !appState.history.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("No clips from this device")
+                Text("No matches")
                     .font(.headline)
-                Text("Nothing from \(filterLabel) in the loaded history. Load more, or switch the filter back to All devices.")
+                Text("Nothing in the loaded history matches your search.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -266,7 +246,7 @@ struct HistoryView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("No shared clips yet")
                     .font(.headline)
-                Text("Copy something on your Mac, or push this iPhone's clipboard above, then refresh.")
+                Text("Copy something on your Mac, or tap Paste above, then refresh.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
