@@ -111,15 +111,18 @@ final class AppState: ObservableObject {
         settingsStore.save(settings)
         if settings.serverBaseURL.isEmpty {
             lastError = nil
+            statusMessage = "Server URL cleared."
             rebuildClient()
             return
         }
         guard settings.normalizedBaseURL() != nil else {
             lastError = "That server URL doesn't look valid. Use an https URL with a host, e.g. https://nas.<tailnet>.ts.net"
+            statusMessage = nil
             rebuildClient()
             return
         }
         lastError = nil
+        statusMessage = "Server URL saved."
         await reconnect()
     }
 
@@ -135,6 +138,7 @@ final class AppState: ObservableObject {
             try tokenStore.saveToken(trimmed)
             hasToken = true
             lastError = nil
+            statusMessage = "Token saved to the Keychain."
             await reconnect()
         } catch {
             lastError = "Could not save the token in the Keychain."

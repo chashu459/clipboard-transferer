@@ -20,6 +20,23 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Feedback for the save actions lives at the top, where
+                // it is visible without scrolling past the keyboard.
+                if appState.statusMessage != nil || appState.lastError != nil {
+                    Section {
+                        if let statusMessage = appState.statusMessage {
+                            Label(statusMessage, systemImage: "checkmark.circle")
+                                .font(.callout)
+                                .foregroundStyle(.green)
+                        }
+                        if let lastError = appState.lastError {
+                            Label(lastError, systemImage: "exclamationmark.triangle")
+                                .font(.callout)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                }
+
                 Section {
                     TextField("https://nas.<tailnet>.ts.net", text: $serverURLText)
                         .keyboardType(.URL)
@@ -65,7 +82,6 @@ struct SettingsView: View {
                     }
                     .disabled(
                         deviceNameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            || deviceNameText == (appState.deviceDisplayName ?? "")
                     )
                 } header: {
                     Text("This iPhone")
@@ -95,11 +111,6 @@ struct SettingsView: View {
                         Text(testResult)
                             .font(.callout)
                             .foregroundStyle(.secondary)
-                    }
-                    if let lastError = appState.lastError {
-                        Label(lastError, systemImage: "exclamationmark.triangle")
-                            .font(.callout)
-                            .foregroundStyle(.red)
                     }
                 } header: {
                     Text("Connection")
