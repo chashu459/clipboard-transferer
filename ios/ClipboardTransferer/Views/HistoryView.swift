@@ -318,23 +318,29 @@ struct HistoryView: View {
                     .foregroundStyle(.green)
                     .accessibilityHidden(true)
             }
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
         .onTapGesture {
             detailItem = item
         }
-        .onLongPressGesture(minimumDuration: 0.15) {
-            if appState.copyRemoteEntry(item.entry) {
-                copiedID = item.id
-                copiedResetTask?.cancel()
-                copiedResetTask = Task {
-                    try? await Task.sleep(for: .seconds(1.5))
-                    guard !Task.isCancelled else { return }
-                    copiedID = nil
+        .highPriorityGesture(
+            LongPressGesture(minimumDuration: 0.15)
+                .onEnded { _ in
+                    guard appState.copyRemoteEntry(item.entry) else { return }
+                    copiedID = item.id
+                    copiedResetTask?.cancel()
+                    copiedResetTask = Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        guard !Task.isCancelled else { return }
+                        copiedID = nil
+                    }
                 }
-            }
-        }
+        )
         .sensoryFeedback(.success, trigger: copiedID) { _, newValue in newValue == item.id }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
