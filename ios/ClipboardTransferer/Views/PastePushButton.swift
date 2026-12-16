@@ -58,9 +58,17 @@ struct PastePushButton: UIViewRepresentable {
         var onNoText: () -> Void
 
         // The paste control reads accepted types from its target's
-        // paste configuration: plain text only.
+        // paste configuration and stays disabled when the pasteboard
+        // holds none of them. `public.plain-text` alone is too narrow
+        // — apps typically write `public.utf8-plain-text` /
+        // `public.text` — so accept the broader text family. The
+        // content is still loaded as a plain string only.
         var pasteConfiguration: UIPasteConfiguration? = UIPasteConfiguration(
-            acceptableTypeIdentifiers: [UTType.plainText.identifier]
+            acceptableTypeIdentifiers: [
+                UTType.text.identifier,
+                UTType.plainText.identifier,
+                UTType.utf8PlainText.identifier,
+            ]
         )
 
         init(onText: @escaping (String) -> Void, onNoText: @escaping () -> Void) {
