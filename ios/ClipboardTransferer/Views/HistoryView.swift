@@ -85,6 +85,12 @@ struct HistoryView: View {
                     )
                     .disabled(!appState.isRegistered || appState.isPushing)
                 }
+                // Break the shared toolbar grouping so Paste and
+                // Refresh each get their own circle (iOS 26 glass
+                // toolbar); older systems just space them apart.
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         Task { await appState.refreshHistory() }
