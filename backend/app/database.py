@@ -95,6 +95,9 @@ def init_db() -> None:
         # re-running the CREATE TABLE statements.
         logger.info("stamping legacy M1 database at initial migration")
         command.stamp(cfg, "0001_initial")
+        # Then bring it the rest of the way to head (later migrations
+        # add columns the legacy schema does not have).
+        command.upgrade(cfg, "head")
     else:
         command.upgrade(cfg, "head")
 

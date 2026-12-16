@@ -254,6 +254,47 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Explicit delete: removes the entry from shared history on the
+    /// server, then from the local list.
+    func deleteEntry(_ item: HistoryEntry) async {
+        guard let service = historyService else {
+            lastError = "Configure the server URL and token first."
+            return
+        }
+        do {
+            try await service.deleteEntry(id: item.id)
+            history.removeAll { $0.id == item.id }
+            lastError = nil
+        } catch let error as APIError {
+            lastError = error.userMessage
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Explicit pin/unpin. Pinned entries sort to the top and are
+    /// exempt from the server's retention pruning.
+    func togglePinned(_ item: HistoryEntry) async {
+        guard let service = historyService else {
+            lastError = "Configure the server URL and token first."
+            return
+        }
+        do {
+            let updated = try await service.setPinned(
+                id: item.id, pinned: !item.entry.pinned
+            )
+            if let index = history.firstIndex(where: { $0.id == item.id }) {
+                history[index].entry = updated
+                history = HistoryService.sortedForDisplay(history)
+            }
+            lastError = nil
+        } catch let error as APIError {
+            lastError = error.userMessage
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
     /// Runs the core `testConnection` check and returns a plain-words
     /// result for the UI.
     func runConnectionTest() async -> String {

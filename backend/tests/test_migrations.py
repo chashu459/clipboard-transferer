@@ -16,7 +16,7 @@ VALID_TOKEN = "ab" * 32
 EXPECTED_COLUMNS = {
     "devices": ["id", "name", "platform", "registered_at", "last_seen_at"],
     "entries": ["id", "device_id", "content", "client_created_at",
-                "server_received_at"],
+                "server_received_at", "pinned"],
 }
 
 
@@ -38,7 +38,7 @@ def _probe(mode: str, db_path: Path) -> dict:
 
 def test_migration_from_empty_database(tmp_path):
     result = _probe("empty", tmp_path / "empty.db")
-    assert result["version"] == "0001_initial"
+    assert result["version"] == "0002_entry_pinned"
     assert "devices" in result["tables"]
     assert "entries" in result["tables"]
     assert "alembic_version" in result["tables"]
@@ -50,7 +50,7 @@ def test_migration_from_empty_database(tmp_path):
 def test_migration_from_legacy_m1_database(tmp_path):
     db_path = tmp_path / "legacy.db"
     result = _probe("legacy", db_path)
-    assert result["version"] == "0001_initial"
+    assert result["version"] == "0002_entry_pinned"
     assert result["columns"] == EXPECTED_COLUMNS
     # The pre-existing entry survives the stamp, and the second
     # init_db() inside the probe did not drop or duplicate anything.

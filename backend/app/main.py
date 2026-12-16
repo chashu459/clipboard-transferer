@@ -35,7 +35,7 @@ from .auth import require_auth
 from .config import settings
 from .database import get_db, init_db, shutdown_db
 from .models import Device, Entry
-from .schemas import DeviceCreate, DeviceOut, EntryCreate, EntryOut
+from .schemas import DeviceCreate, DeviceOut, EntryCreate, EntryOut, EntryPatch
 
 logger = logging.getLogger("clipboard-transferer")
 logging.basicConfig(level=logging.INFO)
@@ -131,17 +131,19 @@ def register_device(
 # --- Entries ---------------------------------------------------------------
 
 def _prune_to_retention(db: Session) -> None:
-    """Delete oldest entries so only MAX_ENTRIES remain, in a single
-    deterministic DELETE. Runs inside the caller's transaction (the
-    insert is flushed first so the new row is visible to it). A single
-    statement is concurrency-safe: unlike count-then-delete, two
-    concurrent transactions cannot both observe "no excess" and leave
-    the table over the limit after both commit."""
+    """Delete oldest unpinned entries so only MAX_ENTRIES unpinned
+    entries remain, in a single deterministic DELETE. Pinned entries
+    are exempt and do not count toward the limit. Runs inside the
+    caller's transaction (the insert is flushed first so the new row
+    is visible to it). A single statement is concurrency-safe: unlike
+    count-then-delete, two concurrent transactions cannot both
+    observe "no excess" and leave the table over the limit after both
+    commit."""
     db.flush()
     result = db.execute(
         text(
-            "DELETE FROM entries WHERE id NOT IN ("
-            "SELECT id FROM entries "
+            "DELETE FROM entries WHERE pinned = 0 AND id NOT IN ("
+            "SELECT id FROM entries WHERE pinned = 0 "
             "ORDER BY server_received_at DESC, id DESC LIMIT :limit)"
         ),
         {"limit": settings.max_entries},
@@ -163,7 +165,11 @@ def list_entries(
 ):
     entries = (
         db.query(Entry)
-        .order_by(Entry.server_received_at.desc(), Entry.id.desc())
+        .order_by(
+            Entry.pinned.desc(),
+            Entry.server_received_at.desc(),
+            Entry.id.desc(),
+        )
         .offset(offset)
         .limit(limit)
         .all()
@@ -199,6 +205,7 @@ def create_entry(
             content=existing.content,
             client_created_at=_as_utc(existing.client_created_at),
             server_received_at=_as_utc(existing.server_received_at),
+            pinned=bool(existing.pinned),
         )
         device = db.get(Device, str(payload.device_id))
         if device is not None:
@@ -261,6 +268,7 @@ def create_entry(
                 content=existing.content,
                 client_created_at=_as_utc(existing.client_created_at),
                 server_received_at=_as_utc(existing.server_received_at),
+                pinned=bool(existing.pinned),
             )
             retry_device = db.get(Device, str(payload.device_id))
             if retry_device is not None:
@@ -288,6 +296,7 @@ def create_entry(
         content=payload.content,
         client_created_at=_as_utc(payload.client_created_at),
         server_received_at=_as_utc(server_ts),
+        pinned=False,
     )
     response.status_code = 201
     # Log from the payload values, not the ORM object: the entry may
@@ -311,6 +320,23 @@ def get_entry(
     entry = db.get(Entry, entry_id)
     if entry is None:
         raise HTTPException(status_code=404, detail="entry not found")
+    return entry
+
+
+@app.patch("/v1/entries/{entry_id}", response_model=EntryOut)
+def patch_entry(
+    entry_id: str,
+    payload: EntryPatch,
+    db: Session = Depends(get_db),
+    _auth: None = Depends(require_auth),
+):
+    entry = db.get(Entry, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="entry not found")
+    entry.pinned = payload.pinned
+    db.commit()
+    db.refresh(entry)
+    logger.info("entry pin updated entry_id=%s pinned=%s", entry_id, payload.pinned)
     return entry
 
 

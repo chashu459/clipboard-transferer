@@ -72,6 +72,7 @@ class EntryOut(BaseModel):
     content: str
     client_created_at: datetime
     server_received_at: datetime
+    pinned: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -79,6 +80,10 @@ class EntryOut(BaseModel):
     @classmethod
     def _ensure_utc(cls, value):
         return _ensure_utc(value)
+
+
+class EntryPatch(BaseModel):
+    pinned: bool
 
 
 def _ensure_utc(value):

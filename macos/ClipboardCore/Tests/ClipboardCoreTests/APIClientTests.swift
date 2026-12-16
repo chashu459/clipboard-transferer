@@ -187,6 +187,30 @@ final class APIClientTests: XCTestCase {
         )
     }
 
+    func testEntryWithoutPinnedFieldDecodesAsUnpinned() throws {
+        // entryJSON predates the pinned field (old backend shape).
+        let entry = try makeJSONDecoder().decode(Entry.self, from: Data(entryJSON.utf8))
+        XCTAssertFalse(entry.pinned)
+    }
+
+    func testSetPinnedSendsPatchWithBody() async throws {
+        let pinnedJSON = entryJSON.replacingOccurrences(
+            of: "\"server_received_at\"",
+            with: "\"pinned\":true,\"server_received_at\""
+        )
+        let transport = FakeTransport(json: pinnedJSON)
+        let client = makeClient(transport: transport)
+        let id = UUID(uuidString: "680BD619-39A5-4070-9EAF-EFB853E9640A")!
+        let entry = try await client.setPinned(id: id, pinned: true)
+        XCTAssertTrue(entry.pinned)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "PATCH")
+        XCTAssertEqual(request.url?.path, "/v1/entries/680bd619-39a5-4070-9eaf-efb853e9640a")
+        let body = try XCTUnwrap(request.httpBody)
+        let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+        XCTAssertEqual(decoded?["pinned"] as? Bool, true)
+    }
+
     func testDeleteEntryExpects204() async throws {
         let transport = FakeTransport(json: "", status: 204)
         let client = makeClient(transport: transport)

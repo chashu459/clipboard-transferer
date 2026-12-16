@@ -233,6 +233,52 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Explicit delete: removes the entry from shared history on the
+    /// server, then from the local list. No undo — the swipe that
+    /// triggers this is the confirmation.
+    func deleteEntry(_ item: HistoryEntry) async {
+        guard let service = historyService else {
+            lastError = "Configure the server URL and token first."
+            return
+        }
+        do {
+            try await service.deleteEntry(id: item.id)
+            history.removeAll { $0.id == item.id }
+            lastError = nil
+            statusMessage = "Deleted from shared history."
+        } catch let error as APIError {
+            lastError = error.userMessage
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Explicit pin/unpin. Pinned entries sort to the top and are
+    /// exempt from the server's retention pruning.
+    func togglePinned(_ item: HistoryEntry) async {
+        guard let service = historyService else {
+            lastError = "Configure the server URL and token first."
+            return
+        }
+        do {
+            let updated = try await service.setPinned(
+                id: item.id, pinned: !item.entry.pinned
+            )
+            if let index = history.firstIndex(where: { $0.id == item.id }) {
+                history[index].entry = updated
+                history = HistoryService.sortedForDisplay(history)
+            }
+            lastError = nil
+            statusMessage = updated.pinned
+                ? "Pinned — stays on top and won't be pruned."
+                : "Unpinned."
+        } catch let error as APIError {
+            lastError = error.userMessage
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
     // MARK: - Explicit clipboard actions
 
     /// Explicit Push: uploads text handed over by the `UIPasteControl`
@@ -257,7 +303,9 @@ final class AppState: ObservableObject {
             }
             let row = HistoryEntry(entry: entry, deviceName: deviceDisplayName)
             history.removeAll { $0.id == entry.id }
-            history.insert(row, at: 0)
+            history.append(row)
+            // Pinned entries stay above the new (unpinned) push.
+            history = HistoryService.sortedForDisplay(history)
         } catch ManualClipboardError.emptyClipboard {
             lastError = "The clipboard has no plain text to push."
         } catch let error as APIError {

@@ -75,7 +75,7 @@ public final class APIClient: Sendable {
         return try decode([Device].self, from: data)
     }
 
-    /// `GET /v1/entries?limit=&offset=` — newest first.
+    /// `GET /v1/entries?limit=&offset=` — pinned first, then newest.
     public func listEntries(limit: Int = 50, offset: Int = 0) async throws -> [Entry] {
         var components = URLComponents(
             url: baseURL.appendingPathComponent("v1/entries"),
@@ -115,6 +115,22 @@ public final class APIClient: Sendable {
     /// `UUID().uuidString` would 404.
     public func getEntry(id: UUID) async throws -> Entry {
         let request = try makeRequest(path: "v1/entries/\(id.uuidString.lowercased())", authenticated: true)
+        let (data, response) = try await perform(request)
+        guard response.statusCode == 200 else {
+            throw mapError(status: response.statusCode, data: data)
+        }
+        return try decode(Entry.self, from: data)
+    }
+
+    /// `PATCH /v1/entries/{id}` with `{"pinned": ...}` — returns the
+    /// updated entry. (Lowercased id, as in `getEntry`.)
+    public func setPinned(id: UUID, pinned: Bool) async throws -> Entry {
+        struct Body: Encodable { var pinned: Bool }
+        let request = try makeRequest(
+            path: "v1/entries/\(id.uuidString.lowercased())",
+            method: "PATCH", authenticated: true,
+            body: Body(pinned: pinned)
+        )
         let (data, response) = try await perform(request)
         guard response.statusCode == 200 else {
             throw mapError(status: response.statusCode, data: data)

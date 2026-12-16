@@ -26,20 +26,24 @@ public struct Device: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// One shared clipboard entry. Newest first from `GET /v1/entries`.
+/// One shared clipboard entry. `GET /v1/entries` returns pinned
+/// entries first, then newest first. Pinned entries are exempt from
+/// the backend's retention pruning.
 public struct Entry: Codable, Sendable, Equatable, Identifiable {
     public var id: UUID
     public var deviceId: UUID
     public var content: String
     public var clientCreatedAt: Date
     public var serverReceivedAt: Date
+    public var pinned: Bool
 
-    public init(id: UUID, deviceId: UUID, content: String, clientCreatedAt: Date, serverReceivedAt: Date) {
+    public init(id: UUID, deviceId: UUID, content: String, clientCreatedAt: Date, serverReceivedAt: Date, pinned: Bool = false) {
         self.id = id
         self.deviceId = deviceId
         self.content = content
         self.clientCreatedAt = clientCreatedAt
         self.serverReceivedAt = serverReceivedAt
+        self.pinned = pinned
     }
 
     enum CodingKeys: String, CodingKey {
@@ -48,6 +52,19 @@ public struct Entry: Codable, Sendable, Equatable, Identifiable {
         case content
         case clientCreatedAt = "client_created_at"
         case serverReceivedAt = "server_received_at"
+        case pinned
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        deviceId = try container.decode(UUID.self, forKey: .deviceId)
+        content = try container.decode(String.self, forKey: .content)
+        clientCreatedAt = try container.decode(Date.self, forKey: .clientCreatedAt)
+        serverReceivedAt = try container.decode(Date.self, forKey: .serverReceivedAt)
+        // Older backends (pre-pin) omit the field; treat as unpinned
+        // so a client updated before the NAS still decodes history.
+        pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
     }
 }
 

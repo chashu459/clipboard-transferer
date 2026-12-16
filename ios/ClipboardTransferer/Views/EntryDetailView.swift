@@ -8,19 +8,27 @@ import ClipboardCore
 /// and copying does not upload anything.
 struct EntryDetailView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
     let item: HistoryEntry
     @State private var justCopied = false
+    @State private var confirmingDelete = false
+
+    /// The live row from history, so pin state stays current after
+    /// toggling here; falls back to the snapshot we were opened with.
+    private var current: HistoryEntry {
+        appState.history.first(where: { $0.id == item.id }) ?? item
+    }
 
     var body: some View {
         List {
             Section {
-                Text(item.entry.content)
+                Text(current.entry.content)
                     .textSelection(.enabled)
                     .padding(.vertical, 4)
             }
             Section {
                 Button {
-                    if appState.copyRemoteEntry(item.entry) {
+                    if appState.copyRemoteEntry(current.entry) {
                         justCopied = true
                     }
                 } label: {
@@ -33,23 +41,51 @@ struct EntryDetailView: View {
                 .disabled(!appState.isRegistered)
                 .accessibilityLabel("Copy this entry to the clipboard")
                 .accessibilityHint("Writes this text to this iPhone's clipboard. Nothing is uploaded.")
+                Button {
+                    Task { await appState.togglePinned(current) }
+                } label: {
+                    Label(
+                        current.entry.pinned ? "Unpin" : "Pin",
+                        systemImage: current.entry.pinned ? "pin.slash" : "pin"
+                    )
+                }
+                .accessibilityHint("Pinned entries stay on top and are never pruned.")
+                Button(role: .destructive) {
+                    confirmingDelete = true
+                } label: {
+                    Label("Delete from Shared History", systemImage: "trash")
+                }
             }
             Section("Details") {
-                LabeledContent("From", value: item.deviceName ?? "Unknown device")
-                if item.entry.deviceId == appState.deviceID {
+                LabeledContent("From", value: current.deviceName ?? "Unknown device")
+                if current.entry.deviceId == appState.deviceID {
                     LabeledContent("Origin", value: "This iPhone")
                 }
                 LabeledContent(
                     "Copied",
-                    value: item.entry.clientCreatedAt.formatted(date: .abbreviated, time: .standard)
+                    value: current.entry.clientCreatedAt.formatted(date: .abbreviated, time: .standard)
                 )
+                LabeledContent("Pinned", value: current.entry.pinned ? "Yes" : "No")
                 LabeledContent(
                     "Received by server",
-                    value: item.entry.serverReceivedAt.formatted(date: .abbreviated, time: .standard)
+                    value: current.entry.serverReceivedAt.formatted(date: .abbreviated, time: .standard)
                 )
             }
         }
         .navigationTitle("Entry")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(
+            "Delete this entry from shared history?",
+            isPresented: $confirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    await appState.deleteEntry(current)
+                    dismiss()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }

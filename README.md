@@ -101,16 +101,18 @@ development only, never on the NAS.
 | GET | `/health` | Unauthenticated, `{"status": "ok"}` |
 | GET | `/v1/devices` | List registered devices |
 | POST | `/v1/devices` | Register / re-register `{id, name, platform}`; 201 new, 200 existing |
-| GET | `/v1/entries?limit=50&offset=0` | Newest-first; limit 1–100, default 50 |
+| GET | `/v1/entries?limit=50&offset=0` | Pinned first, then newest-first; limit 1–100, default 50 |
 | POST | `/v1/entries` | `{id, device_id, content, client_created_at}`; repeated UUID with identical device/content/timestamp returns the existing entry (200), no duplicate; same UUID with different device, content, or timestamp → 409; unknown `device_id` → 400; oversize content → 413 |
 | GET | `/v1/entries/{id}` | 404 if missing |
+| PATCH | `/v1/entries/{id}` | `{"pinned": true/false}`; returns the updated entry, 404 if missing |
 | DELETE | `/v1/entries/{id}` | 204, 404 if missing |
 
 `client_created_at` must be timezone-aware (e.g. `...Z`); naive
 timestamps are rejected (422), aware timestamps are normalised to
 UTC, and timestamps more than 24 hours in the future are rejected
-(422). Entries are pruned to `MAX_ENTRIES` (default 100) by a single
-deterministic DELETE in the same transaction as the insert. Identical
+(422). Unpinned entries are pruned to `MAX_ENTRIES` (default 100) by a single
+deterministic DELETE in the same transaction as the insert. Pinned
+entries are exempt from pruning and do not count toward the limit. Identical
 content is kept as separate entries — only a repeated entry UUID
 deduplicates. Clipboard contents are never logged; logs carry only
 entry id, device id, and content length.
@@ -163,7 +165,7 @@ container restart.
 | --- | --- | --- |
 | `CLIPBOARD_API_TOKEN` | — (required) | Exactly 64 hex chars (256 bits); generate with `openssl rand -hex 32`. Short, non-hex, or placeholder values fail startup. |
 | `DATABASE_URL` | `sqlite:////data/clipboard.db` | SQLite only; other URLs fail startup. Locally use `sqlite:///./clipboard.db`. |
-| `MAX_ENTRIES` | `100` | Retention limit, allowed 1–100000. |
+| `MAX_ENTRIES` | `100` | Retention limit for unpinned entries, allowed 1–100000. |
 | `MAX_CONTENT_BYTES` | `102400` | Max entry size in UTF-8 bytes, allowed 1024–10485760. Content also has a 200,000-character schema limit. |
 | `ENABLE_API_DOCS` | `false` | `true` enables `/docs`, `/redoc`, `/openapi.json` (local dev only). |
 

@@ -3,7 +3,7 @@ CLIPBOARD_API_TOKEN and DATABASE_URL set in the environment).
 
 Usage: python _migration_probe.py <empty|legacy> <db-path>
 Prints a JSON result to stdout:
-  {"tables": [...], "version": "0001_initial"|null,
+  {"tables": [...], "version": "<head revision>"|null,
    "entry_ids": [...], "columns": {"devices": [...], "entries": [...]},
    "indexes": [...]}
 """
@@ -19,24 +19,49 @@ MODE = sys.argv[1]
 DB_PATH = Path(sys.argv[2])
 
 # Legacy mode: build the old M1 database first, exactly as the
-# pre-Alembic code did (create_all, no alembic_version row), with data.
+# pre-Alembic code did (no alembic_version row), with data. The DDL
+# is spelled out rather than using current model metadata, so later
+# columns (e.g. entries.pinned) are absent just as they were then.
 if MODE == "legacy":
-    from app.database import Base, engine
-    from app.models import Device, Entry
-    from sqlalchemy.orm import Session
+    from app.database import engine
+    from sqlalchemy import text
 
-    Base.metadata.create_all(bind=engine)
     now = datetime.now(timezone.utc)
     device_id = str(uuid.uuid4())
     entry_id = str(uuid.uuid4())
-    with Session(engine) as session:
-        session.add(Device(id=device_id, name="Legacy Mac",
-                           platform="macOS", registered_at=now,
-                           last_seen_at=now))
-        session.add(Entry(id=entry_id, device_id=device_id,
-                          content="legacy entry", client_created_at=now,
-                          server_received_at=now))
-        session.commit()
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE devices ("
+            "id VARCHAR(36) NOT NULL PRIMARY KEY, "
+            "name VARCHAR(200) NOT NULL, platform VARCHAR(100), "
+            "registered_at DATETIME NOT NULL, "
+            "last_seen_at DATETIME NOT NULL)"
+        ))
+        conn.execute(text(
+            "CREATE TABLE entries ("
+            "id VARCHAR(36) NOT NULL PRIMARY KEY, "
+            "device_id VARCHAR(36) NOT NULL REFERENCES devices(id), "
+            "content TEXT NOT NULL, "
+            "client_created_at DATETIME NOT NULL, "
+            "server_received_at DATETIME NOT NULL)"
+        ))
+        conn.execute(text(
+            "CREATE INDEX ix_entries_server_received_at "
+            "ON entries (server_received_at)"
+        ))
+        conn.execute(
+            text("INSERT INTO devices VALUES (:id, :name, :platform, "
+                 ":registered_at, :last_seen_at)"),
+            {"id": device_id, "name": "Legacy Mac", "platform": "macOS",
+             "registered_at": now, "last_seen_at": now},
+        )
+        conn.execute(
+            text("INSERT INTO entries VALUES (:id, :device_id, :content, "
+                 ":client_created_at, :server_received_at)"),
+            {"id": entry_id, "device_id": device_id,
+             "content": "legacy entry", "client_created_at": now,
+             "server_received_at": now},
+        )
     engine.dispose()
 
 # Now run the current startup migration path.

@@ -196,6 +196,24 @@ struct HistoryView: View {
                     } label: {
                         historyRow(item)
                     }
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                        Button {
+                            Task { await appState.togglePinned(item) }
+                        } label: {
+                            Label(
+                                item.entry.pinned ? "Unpin" : "Pin",
+                                systemImage: item.entry.pinned ? "pin.slash" : "pin"
+                            )
+                        }
+                        .tint(.orange)
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            Task { await appState.deleteEntry(item) }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
                 }
                 if appState.canLoadMore {
                     Button {
@@ -262,6 +280,11 @@ struct HistoryView: View {
             Text(item.entry.content)
                 .lineLimit(3)
             HStack(spacing: 6) {
+                if item.entry.pinned {
+                    Image(systemName: "pin.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                }
                 Text(item.deviceName ?? "Unknown device")
                 if item.entry.deviceId == appState.deviceID {
                     Text("This iPhone")
@@ -279,7 +302,7 @@ struct HistoryView: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(item.entry.content). From \(item.deviceName ?? "unknown device"), "
+            "\(item.entry.pinned ? "Pinned. " : "")\(item.entry.content). From \(item.deviceName ?? "unknown device"), "
                 + item.entry.clientCreatedAt.formatted(date: .abbreviated, time: .shortened)
         )
         .accessibilityHint("Opens entry details. Copying happens only from the Copy button there.")

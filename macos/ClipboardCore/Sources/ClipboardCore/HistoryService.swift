@@ -15,14 +15,39 @@ public final class HistoryService: Sendable {
         self.api = api
     }
 
-    /// Fetches one page of history (newest first) with device names
-    /// resolved. `limit` is 1...100, `offset` counts from the newest.
+    /// Fetches one page of history (pinned first, then newest) with
+    /// device names resolved. `limit` is 1...100, `offset` counts
+    /// from the top of that ordering.
     public func fetchPage(limit: Int = 50, offset: Int = 0) async throws -> [HistoryEntry] {
         async let entriesTask = api.listEntries(limit: limit, offset: offset)
         async let devicesTask = api.listDevices()
         let (entries, devices) = try await (entriesTask, devicesTask)
         let namesByID = Dictionary(uniqueKeysWithValues: devices.map { ($0.id, $0.name) })
         return entries.map { HistoryEntry(entry: $0, deviceName: namesByID[$0.deviceId]) }
+    }
+
+    /// Deletes one entry from shared history (explicit user action).
+    public func deleteEntry(id: UUID) async throws {
+        try await api.deleteEntry(id: id)
+    }
+
+    /// Pins or unpins one entry; returns the updated entry.
+    public func setPinned(id: UUID, pinned: Bool) async throws -> Entry {
+        try await api.setPinned(id: id, pinned: pinned)
+    }
+
+    /// Display ordering matching the backend: pinned first, then
+    /// newest first (server receive time, id as tiebreak). Clients
+    /// use this after a local pin toggle or push so the list matches
+    /// what the next refresh would return.
+    public static func sortedForDisplay(_ entries: [HistoryEntry]) -> [HistoryEntry] {
+        entries.sorted { a, b in
+            if a.entry.pinned != b.entry.pinned { return a.entry.pinned }
+            if a.entry.serverReceivedAt != b.entry.serverReceivedAt {
+                return a.entry.serverReceivedAt > b.entry.serverReceivedAt
+            }
+            return a.entry.id.uuidString > b.entry.id.uuidString
+        }
     }
 
     /// Fetches history page by page until `count` entries have been

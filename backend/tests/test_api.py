@@ -51,8 +51,9 @@ def test_protected_endpoints_require_auth(client):
         ("post", "/v1/entries"),
         ("get", f"/v1/entries/{uuid.uuid4()}"),
         ("delete", f"/v1/entries/{uuid.uuid4()}"),
+        ("patch", f"/v1/entries/{uuid.uuid4()}"),
     ]:
-        r = client.request(method, path, json={} if method == "post" else None)
+        r = client.request(method, path, json={} if method in ("post", "patch") else None)
         assert r.status_code == 401, (method, path, r.status_code)
         assert "detail" in r.json()
 
@@ -119,6 +120,7 @@ def test_create_and_get_entry(client, auth_headers):
     assert body["content"] == "copied text"
     assert body["client_created_at"].startswith(NOW[:19])
     assert body["server_received_at"]
+    assert body["pinned"] is False
 
     got = client.get(f"/v1/entries/{payload['id']}", headers=auth_headers)
     assert got.status_code == 200
@@ -227,3 +229,51 @@ def test_upload_updates_device_last_seen(client, auth_headers):
     client.post("/v1/entries", json=payload, headers=auth_headers)
     listed = client.get("/v1/devices", headers=auth_headers).json()
     assert listed[0]["last_seen_at"] >= first["last_seen_at"]
+
+
+def test_pin_sorts_first_and_unpin_restores_order(client, auth_headers):
+    _register(client, auth_headers)
+    ids = []
+    for i in range(3):
+        payload = _entry_payload(content=f"entry {i}")
+        assert client.post("/v1/entries", json=payload,
+                           headers=auth_headers).status_code == 201
+        ids.append(payload["id"])
+    # Pin the oldest: it jumps above newer unpinned entries.
+    r = client.patch(f"/v1/entries/{ids[0]}", json={"pinned": True},
+                     headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["pinned"] is True
+    listed = client.get("/v1/entries", headers=auth_headers).json()
+    assert [e["id"] for e in listed] == [ids[0], ids[2], ids[1]]
+    # Unpin: back to newest-first.
+    r = client.patch(f"/v1/entries/{ids[0]}", json={"pinned": False},
+                     headers=auth_headers)
+    assert r.status_code == 200
+    assert r.json()["pinned"] is False
+    listed = client.get("/v1/entries", headers=auth_headers).json()
+    assert [e["id"] for e in listed] == list(reversed(ids))
+
+
+def test_patch_entry_404(client, auth_headers):
+    r = client.patch(f"/v1/entries/{uuid.uuid4()}", json={"pinned": True},
+                     headers=auth_headers)
+    assert r.status_code == 404
+
+
+def test_pinned_entries_exempt_from_retention(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "max_entries", 3)
+    _register(client, auth_headers)
+    pinned_payload = _entry_payload(content="keep me")
+    client.post("/v1/entries", json=pinned_payload, headers=auth_headers)
+    client.patch(f"/v1/entries/{pinned_payload['id']}",
+                 json={"pinned": True}, headers=auth_headers)
+    ids = []
+    for i in range(5):
+        payload = _entry_payload(content=f"entry {i}")
+        client.post("/v1/entries", json=payload, headers=auth_headers)
+        ids.append(payload["id"])
+    listed = client.get("/v1/entries", headers=auth_headers).json()
+    # Pinned entry survives on top; newest 3 unpinned follow. Pinned
+    # does not count toward the retention limit.
+    assert [e["id"] for e in listed] == [pinned_payload["id"]] + list(reversed(ids[2:]))

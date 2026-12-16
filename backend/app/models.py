@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
@@ -40,6 +40,10 @@ class Entry(Base):
     )
     server_received_at: Mapped[object] = mapped_column(
         DateTime(timezone=True), nullable=False
+    )
+    # Pinned entries sort first and are exempt from retention pruning.
+    pinned: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("0")
     )
 
     __table_args__ = (

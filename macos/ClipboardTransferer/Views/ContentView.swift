@@ -19,6 +19,7 @@ struct ContentView: View {
     @State private var isTestingConnection = false
     @State private var isRefreshingHistory = false
     @State private var hoveredEntryID: UUID?
+    @State private var pendingDelete: HistoryEntry?
     @State private var copiedToastVisible = false
     @State private var toastDismissTask: Task<Void, Never>?
     /// nil = automatic: settings shown only while not configured.
@@ -56,6 +57,22 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: copiedToastVisible)
+        .confirmationDialog(
+            "Delete this entry from shared history?",
+            isPresented: Binding(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let item = pendingDelete {
+                    pendingDelete = nil
+                    Task { await appState.deleteEntry(item) }
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        }
         .task {
             await appState.startup()
             if appState.isConfigured {
@@ -206,6 +223,12 @@ struct ContentView: View {
             }
         } label: {
             HStack(alignment: .top, spacing: 8) {
+                if item.entry.pinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .accessibilityLabel("Pinned")
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.entry.content)
                         .font(.body)
@@ -230,7 +253,22 @@ struct ContentView: View {
         .onHover { hovering in
             hoveredEntryID = hovering ? item.id : nil
         }
-        .help("Click to copy")
+        .help("Click to copy — right-click to pin or delete")
+        .contextMenu {
+            Button {
+                Task { await appState.togglePinned(item) }
+            } label: {
+                Label(
+                    item.entry.pinned ? "Unpin" : "Pin",
+                    systemImage: item.entry.pinned ? "pin.slash" : "pin"
+                )
+            }
+            Button(role: .destructive) {
+                pendingDelete = item
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
     }
 
     private func showCopiedToast() {
