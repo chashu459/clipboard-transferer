@@ -3,12 +3,15 @@ import ClipboardCore
 
 /// The main screen: shared clipboard history, newest first.
 ///
-/// Fetches when the screen opens, on pull-to-refresh, and from the
-/// Refresh button — never on a timer. Tapping an entry opens its
-/// detail view; selection alone never touches the clipboard. Push is
-/// the `UIPasteControl` at the top; Copy lives in the detail view.
+/// Fetches when the screen opens, when the app returns to the
+/// foreground (so a clip pushed from the Share Extension or another
+/// device is just there), on pull-to-refresh, and from the Refresh
+/// button — never on a timer. Tapping an entry opens its detail
+/// view; selection alone never touches the clipboard. Push is the
+/// `UIPasteControl` at the top; Copy lives in the detail view.
 struct HistoryView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingSettings = false
     @State private var didInitialSetup = false
 
@@ -65,6 +68,17 @@ struct HistoryView: View {
                 if !appState.isConfigured {
                     showingSettings = true
                 }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                // Returning to the foreground — e.g. after pushing
+                // from the Share Extension in another app — refresh
+                // so the new entry is already there. Still no
+                // polling: this fires once per foregrounding.
+                guard newPhase == .active, didInitialSetup,
+                      appState.isConfigured, appState.isRegistered,
+                      !appState.isLoadingHistory
+                else { return }
+                Task { await appState.refreshHistory() }
             }
         }
     }
