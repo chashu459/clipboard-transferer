@@ -345,7 +345,7 @@
 /* Begin XCLocalSwiftPackageReference section */
 		10000000000000000000001A /* ClipboardCore */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ClipboardCore;
+			relativePath = ../shared/ClipboardCore;
 		};
 /* End XCLocalSwiftPackageReference section */
 

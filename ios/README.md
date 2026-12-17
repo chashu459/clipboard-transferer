@@ -2,7 +2,7 @@
 
 A native iPhone app (SwiftUI, iOS 17+) that shares plain-text
 clipboard clips with the Mac app via the M1 FastAPI backend. It uses
-the testable `ClipboardCore` SwiftPM package in `../macos/ClipboardCore`
+the testable `ClipboardCore` SwiftPM package in `../shared/ClipboardCore`
 for all shared logic (API client, device identity, history, manual
 push/copy, settings, connection test); this target only adds the
 Apple-only adapters (UIPasteboard, Keychain, UserDefaults) and the
@@ -98,7 +98,7 @@ you create it (and the Share Extension target) in Xcode once
    of them. (`Shared` joins the Share Extension target too, later —
    see "Add the Share Extension target".)
 4. **Add the shared package:** File → Add Package Dependencies →
-   **Add Local…** → select `macos/ClipboardCore` in this repo. Then
+   **Add Local…** → select `shared/ClipboardCore` in this repo. Then
    in the target's **General → Frameworks, Libraries, and Embedded
    Content**, add the `ClipboardCore` library if Xcode didn't
    automatically.
@@ -397,7 +397,7 @@ One consequence: Push can only send what the paste button delivers
 | "No plain text to push" | Clipboard is empty or holds an image/files. Copy text first. |
 | App won't launch after ~a week | Free-account profile expired — reinstall from Xcode (⌘R), don't delete the app first. |
 | Xcode: signing error | Select your Personal Team in Signing & Capabilities; keep bundle ID `com.jiashuwangpersonalteam.ClipboardTransferer`. |
-| Xcode: package resolution error | Re-add the local package `macos/ClipboardCore` (File → Add Package Dependencies → Add Local…). |
+| Xcode: package resolution error | Re-add the local package `shared/ClipboardCore` (File → Add Package Dependencies → Add Local…). |
 | Duplicate `@main` error | The Xcode template `ClipboardTransfererApp.swift`/`ContentView.swift` weren't deleted (step 2). |
 | Extension: `SharedClient` / `SharedStorage` not found | `ios/Shared` isn't a member of the ShareExtension target (extension recipe step 5). |
 | Extension: `ClipboardCore` not found | Package not added to the ShareExtension target (extension recipe step 6). |

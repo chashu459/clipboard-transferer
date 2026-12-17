@@ -2,7 +2,7 @@
 
 A menu-bar-only macOS app (SwiftUI) that shares plain-text clipboard
 clips between Macs via the M1 FastAPI backend. It uses the testable
-`ClipboardCore` SwiftPM package in `../ClipboardCore` for all logic;
+`ClipboardCore` SwiftPM package in `../shared/ClipboardCore` for all logic;
 this target only adds the Apple-only adapters (NSPasteboard, Keychain,
 UserDefaults) and the SwiftUI popover UI.
 
@@ -57,7 +57,7 @@ xcodebuild -project ClipboardTransferer.xcodeproj \
   -target ClipboardTransferer -configuration Debug build
 
 # Run the ClipboardCore unit tests (these also build on Linux):
-cd ClipboardCore && swift test
+cd ../shared/ClipboardCore && swift test
 ```
 
 Or open `ClipboardTransferer.xcodeproj` in Xcode, pick **My Mac** as
@@ -73,7 +73,7 @@ First open in Xcode:
    complains about a missing development team, that is the fix.
 3. If Xcode cannot resolve the local package, check that
    `ClipboardCore` sits next to the `.xcodeproj` (it does in this repo:
-   `macos/ClipboardCore`) and re-resolve with File → Packages →
+   `shared/ClipboardCore`) and re-resolve with File → Packages →
    Resolve Package Versions.
 
 ## Configure (first launch)
@@ -177,4 +177,4 @@ the popover-open trigger is the deliberate M2 behaviour.)
 | Copies don't upload | Check the status line: Paused, monitor off (toggle on), or a pending/error state. Push Clipboard uploads the current text directly. |
 | History is empty | Entries appear after a copy on any registered device; press Refresh History. |
 | Xcode: signing error | Select a development team (any Apple ID) in Signing & Capabilities. |
-| Xcode: package resolution error | File → Packages → Resolve Package Versions; the local package is `macos/ClipboardCore`. |
+| Xcode: package resolution error | File → Packages → Resolve Package Versions; the local package is `shared/ClipboardCore`. |

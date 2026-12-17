@@ -13,7 +13,7 @@
   "packages": [
     {
       "kind": "local",
-      "path": "../macos/ClipboardCore",
+      "path": "../shared/ClipboardCore",
     },
   ],
   "files": [
